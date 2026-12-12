@@ -1,6 +1,7 @@
 export type KitItem = { glb: string; glb_ktx2?: string };
 
-export const KIT: string = import.meta.env.VITE_KIT_URL ?? "/kit";
+// prod: backend phục vụ kit dưới /kit của host API
+export const KIT: string = import.meta.env.VITE_KIT_URL || `${import.meta.env.VITE_API_URL || ""}/kit`;
 
 const GPU_FORMATS = [
   "WEBGL_compressed_texture_astc", "EXT_texture_compression_bptc", "WEBGL_compressed_texture_etc",

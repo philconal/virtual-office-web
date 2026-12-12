@@ -5,6 +5,9 @@ export const TOKEN_KEY = "vo.token";
 export const WORKSPACE_KEY = "vo.workspace";
 export const FORBIDDEN = "Bạn không có quyền thực hiện thao tác này";
 
+// origin của API khi backend ở host khác (vd https://api.example.com, gắn lúc build); bỏ trống = cùng origin (dev proxy)
+export const API: string = import.meta.env.VITE_API_URL || "";
+
 export class Forbidden extends Error {}
 
 export function logout(): void {
@@ -18,7 +21,7 @@ export function setWorkspace(id: string | null): void {
 
 async function request(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
   const workspace = localStorage.getItem(WORKSPACE_KEY);
-  const r = await fetch(url, {
+  const r = await fetch(API + url, {
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`, ...(workspace && { "X-Workspace-Id": workspace }) },
   });
@@ -31,7 +34,7 @@ async function request(url: string, init: RequestInit & { headers?: Record<strin
 }
 
 export async function login(email: string, password: string): Promise<void> {
-  const r = await fetch("/api/auth/login", {
+  const r = await fetch(`${API}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -116,9 +119,10 @@ export async function createConnection(c: { name: string; token: string; kind?: 
   return body;
 }
 
-export const eventsUrl = (loc: { protocol: string; host: string }, token: string) => {
+export const eventsUrl = (loc: { protocol: string; host: string }, token: string, api = API) => {
   const workspace = localStorage.getItem(WORKSPACE_KEY);
-  return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}/ws?token=${encodeURIComponent(token)}` +
+  const base = api ? api.replace(/^http/, "ws") : `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}`;
+  return `${base}/ws?token=${encodeURIComponent(token)}` +
     (workspace ? `&workspace=${encodeURIComponent(workspace)}` : "");
 };
 
@@ -198,7 +202,7 @@ export const createInvite = (email: string, role: WorkspaceRole) =>
 export const inviteToken = (hash: string) => /^#\/invite\/([^/?]+)/.exec(hash)?.[1] ?? null;
 
 async function publicCall<T>(url: string, body?: unknown): Promise<T> {
-  const r = await fetch(url, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(API + url, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const out = await r.json().catch(() => null);
   if (r.status === 410) throw new Error("Lời mời đã hết hạn hoặc đã được dùng");
   if (r.status === 404) throw new Error("Lời mời không tồn tại");

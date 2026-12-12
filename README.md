@@ -2,8 +2,10 @@
 
 [![web](https://github.com/philconal/virtual-office-web/actions/workflows/web.yml/badge.svg)](https://github.com/philconal/virtual-office-web/actions/workflows/web.yml)
 
-The browser app of [Virtual Office](https://github.com/philconal/virtual-office): a 3D office (React Three Fiber) where
-you give tasks to AI agents. Repo map, Docker Compose dev and deploy: see that repo.
+The browser app of Virtual Office: a 3D office (React Three Fiber) where you give tasks to AI agents. It talks to
+[virtual-office-backend](https://github.com/philconal/virtual-office-backend) (API, worker, the 3D kit under `/kit`,
+runbook) and draws the kit built in [virtual-office-kit](https://github.com/philconal/virtual-office-kit). Web and
+backend deploy independently, each with its own domain and TLS, possibly on different machines.
 
 Walk with WASD, orbit with the mouse, scroll to zoom; click an agent (or pick it in the list) and give it a task.
 It walks to its desk while it works, back to the lounge when done; its messages and tool calls show in the panel.
@@ -11,7 +13,8 @@ Agents find their way around walls and furniture (A* on a 0.25 m grid, 1.2 m/s, 
 
 ## Dev
 
-Needs the 3D kit: clone [virtual-office-kit](https://github.com/philconal/virtual-office-kit) next to this repo.
+Needs the 3D kit: clone [virtual-office-kit](https://github.com/philconal/virtual-office-kit) next to this repo, and a
+backend on :8080 (`docker compose up -d` in a clone of virtual-office-backend, see its README).
 
 ```bash
 npm install
@@ -20,11 +23,40 @@ npm test         # vitest; navgrid.test.ts reads the real kit from KIT_DIR
 npm run build
 ```
 
-In production the kit is its own service: the app reads it from `VITE_KIT_URL` (build time), default `/kit`.
-The app depends on the kit's `layout.json`/`manifest.json` schema and prop ids, which only ever get added to.
+Build-time settings: `VITE_API_URL` (origin of the API, e.g. `https://api.example.com`; the WebSocket goes to
+`wss://<that host>/ws`; unset = same origin, as with the dev proxy) and `VITE_KIT_URL` (default `<VITE_API_URL>/kit`,
+the backend serves the kit). The app depends on the kit's `layout.json`/`manifest.json` schema and prop ids, which only
+ever get added to.
 
 ## CI
 
 `web.yml`: checks out this repo and the kit's `layout.json`/`manifest.json` side by side, `npm ci`, `npm test`,
-`npm run build`. On `main` it pushes `ghcr.io/philconal/virtual-office-web:<sha>` and `latest` (static files behind Caddy
-on :80), then deploys only `web` through the infra repo's `deploy.yml` (`deploy/deploy.sh web <sha>` on the VPS).
+`npm run build`, shellcheck and `docker compose config` for `deploy/`. On `main` it builds the image with the repo
+variable `VITE_API_URL` and pushes `ghcr.io/philconal/vo-web:<sha>` and `latest` (Caddy serving `dist`), then, when the
+repo variable `DEPLOY_HOST` is set, SSHes to that host and runs `deploy/deploy.sh web <sha>` in the clone at
+`$DEPLOY_PATH/virtual-office-web`.
+
+## Deploy
+
+`deploy/docker-compose.yml` runs one service, `web`: the image's Caddy gets a Let's Encrypt certificate for
+`WEB_DOMAIN` (volume `caddy_data`), serves the SPA and sends the CSP; `API_HOST` (read at start, must match the
+`VITE_API_URL` baked into the image) goes into `connect-src` as `https://` and `wss://`.
+
+One-time setup on the host (Docker, ports 80/443 open, DNS of `WEB_DOMAIN` pointing at it):
+
+```bash
+git clone https://github.com/philconal/virtual-office-web /opt/vo/virtual-office-web   # DEPLOY_PATH=/opt/vo
+cd /opt/vo/virtual-office-web/deploy
+cp .env.example .env && chmod 600 .env   # WEB_DOMAIN, API_HOST
+./deploy.sh web latest
+```
+
+`deploy.sh web <tag>`: pulls the image, recreates `web`, waits up to 120 s for it to be healthy, otherwise puts the
+previous tag back (`tags.env`) and exits 1. A tag that is a commit older than the running one is skipped (re-running an
+old CD run never rolls back silently); roll back on purpose with `FORCE=1 ./deploy.sh web <old sha>`. Runs queue on
+`flock deploy/.lock`. Recreating `web` drops connections for a few seconds; the backend is not touched.
+
+GitHub setup (Settings of this repo): environment `production`; secrets `DEPLOY_SSH_KEY` (private key of a deploy user
+in the `docker` group, `restrict` in its `authorized_keys`) and `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -t ed25519 <host>`,
+fingerprint checked on the host); variables `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH`, `VITE_API_URL`. Same steps as
+the backend's `docs/runbook.md`.

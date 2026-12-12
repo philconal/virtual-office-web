@@ -40,6 +40,9 @@ afterEach(() => {
 test("eventsUrl encodes the token", () =>
   expect(eventsUrl({ protocol: "https:", host: "x.dev" }, "a b")).toBe("wss://x.dev/ws?token=a%20b"));
 
+test("eventsUrl targets the API host when it is cross-origin", () =>
+  expect(eventsUrl({ protocol: "https:", host: "web.dev" }, "t", "https://api.dev")).toBe("wss://api.dev/ws?token=t"));
+
 test("login stores the token", async () => {
   vi.stubGlobal("fetch", reply(200, { token: "t", expiresAt: "2026-12-12T12:00:00Z" }));
   await login("a@b.c", "secret123");

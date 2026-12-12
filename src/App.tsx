@@ -34,7 +34,7 @@ function office(s: State | null, a: Action): State | null {
 const loadApprovals = (dispatch: Dispatch<Action>) =>
   getPendingApprovals().then((approvals) => dispatch({ kind: "approvals", approvals }), () => {});
 
-// plain fetch, not getJSON: the kit must not receive the session token (a cross-origin VITE_KIT_URL would also need CSP connect-src)
+// plain fetch, not getJSON: the kit must not receive the session token (it is served from the API host, CORS without credentials)
 async function kitJSON<T>(file: string): Promise<T> {
   const r = await fetch(`${KIT}/${file}`);
   if (!r.ok) throw new Error(`${file}: ${r.status}`);

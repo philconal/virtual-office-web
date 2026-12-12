@@ -1,4 +1,15 @@
-:80 {
+# WEB_DOMAIN đặt (deploy/docker-compose.yml): Caddy tự lấy chứng chỉ TLS; không đặt: HTTP thường ở :80
+# API_HOST (vd api.example.com) đọc lúc chạy, phải khớp VITE_API_URL đã gắn lúc build
+{$WEB_DOMAIN::80} {
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://{$API_HOST} wss://{$API_HOST} blob: data: https://www.gstatic.com https://raw.githack.com; img-src 'self' data: blob:; worker-src 'self' blob:"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
 	root * /srv
 	try_files {path} /index.html
 	file_server
