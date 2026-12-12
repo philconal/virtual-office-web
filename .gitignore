@@ -4,3 +4,4 @@ dist/
 .env
 deploy/tags.env*
 deploy/.lock
+tsconfig.tsbuildinfo

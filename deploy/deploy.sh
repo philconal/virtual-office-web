@@ -11,12 +11,20 @@ if [ -z "${DEPLOY_LOCKED:-}" ]; then exec 9>.lock; flock 9; fi
 dc() { docker compose -f docker-compose.yml --env-file .env --env-file tags.env "$@"; }
 # luôn kéo lại: chạy lại cùng một tag phải lấy được image mới đẩy đè lên tag đó (PULL=missing khi thử với image build tại máy)
 pull=${PULL:-always}
+# như compose: biến shell thắng .env
+env_var() { local v; v=$(printenv "$1" || sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1); echo "$v"; }
+domain=$(env_var WEB_DOMAIN)
+port=$(env_var HTTP_PORT)
+site=${domain:+https://$domain/}
+site=${site:-http://localhost:${port:-80}/}
+# healthcheck chỉ biết Caddy đã nạp config; còn phải thấy site thật trả về app (TLS, root, dist)
+serves() { local body; body=$(curl -fsS --max-time 5 "$site") && [[ $body == *'<div id="root"'* ]]; }
 healthy() {
-  for _ in $(seq 24); do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q web)" 2>/dev/null)" = healthy ] && return
+  local end=$((SECONDS + 120))
+  until [ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q web)" 2>/dev/null)" = healthy ] && serves; do
+    [ "$SECONDS" -lt "$end" ] || return 1
     sleep 5
   done
-  return 1
 }
 
 old=$(sed -n 's/^WEB_TAG=//p' tags.env 2>/dev/null || true)

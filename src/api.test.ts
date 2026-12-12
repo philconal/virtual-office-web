@@ -43,6 +43,23 @@ test("eventsUrl encodes the token", () =>
 test("eventsUrl targets the API host when it is cross-origin", () =>
   expect(eventsUrl({ protocol: "https:", host: "web.dev" }, "t", "https://api.dev")).toBe("wss://api.dev/ws?token=t"));
 
+test("a trailing slash in VITE_API_URL does not double the slash in API or WS URLs", async () => {
+  vi.stubEnv("VITE_API_URL", "https://api.dev/");
+  vi.resetModules();
+  try {
+    const api = await import("./api");
+    expect(api.eventsUrl({ protocol: "https:", host: "web.dev" }, "t")).toBe("wss://api.dev/ws?token=t");
+    const fetch = reply(200, { token: "t" });
+    vi.stubGlobal("fetch", fetch);
+    await api.login("a@b.c", "secret123");
+    expect(fetch.mock.calls[0][0]).toBe("https://api.dev/api/auth/login");
+    expect((await import("./assets")).KIT).toBe("https://api.dev/kit");
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
 test("login stores the token", async () => {
   vi.stubGlobal("fetch", reply(200, { token: "t", expiresAt: "2026-12-12T12:00:00Z" }));
   await login("a@b.c", "secret123");

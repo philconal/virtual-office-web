@@ -31,7 +31,7 @@ jobs:
       - run: npm run build
       - run: shellcheck deploy/deploy.sh
       - name: compose prod hợp lệ
-        run: WEB_TAG=x WEB_DOMAIN=localhost API_HOST=localhost docker compose -f deploy/docker-compose.yml config -q
+        run: WEB_TAG=x WEB_DOMAIN=localhost docker compose -f deploy/docker-compose.yml config -q
 
   image:
     needs: test
@@ -41,6 +41,11 @@ jobs:
       contents: read
       packages: write
     steps:
+      # web và backend khác host: image không có VITE_API_URL thì gọi API vào chính nó
+      - name: cần biến VITE_API_URL
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: test -n "$VITE_API_URL" || { echo "::error::set repo variable VITE_API_URL"; exit 1; }
       - uses: actions/checkout@v7
       - uses: docker/login-action@v4
         with:
@@ -50,12 +55,11 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          # origin API của production (biến repo VITE_API_URL); trống = cùng origin
+          # origin API của production (biến repo VITE_API_URL); cũng là nguồn connect-src của CSP trong image
           build-args: VITE_API_URL=${{ vars.VITE_API_URL }}
           push: true
-          tags: |
-            ghcr.io/philconal/vo-web:${{ github.sha }}
-            ghcr.io/philconal/vo-web:latest
+          # chỉ tag sha: chạy lại một run cũ mà đẩy latest thì latest lùi về code cũ
+          tags: ghcr.io/philconal/vo-web:${{ github.sha }}
 
 
   deploy:

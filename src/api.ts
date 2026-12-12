@@ -6,7 +6,8 @@ export const WORKSPACE_KEY = "vo.workspace";
 export const FORBIDDEN = "Bạn không có quyền thực hiện thao tác này";
 
 // origin của API khi backend ở host khác (vd https://api.example.com, gắn lúc build); bỏ trống = cùng origin (dev proxy)
-export const API: string = import.meta.env.VITE_API_URL || "";
+// bỏ "/" cuối: https://api.x/ không được thành https://api.x//api/... hay wss://api.x//ws
+export const API: string = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export class Forbidden extends Error {}
 
