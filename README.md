@@ -33,7 +33,7 @@ ever get added to.
 
 `web.yml`: checks out this repo and the kit's `layout.json`/`manifest.json` side by side, `npm ci`, `npm test`,
 `npm run build`, shellcheck and `docker compose config` for `deploy/`. On `main` it builds the image with the repo
-variable `VITE_API_URL` (the job fails if it is empty) and pushes `ghcr.io/philconal/vo-web:<sha>` only (Caddy serving
+variable `VITE_API_URL` (the job, and so deploy, is skipped while it is empty) and pushes `ghcr.io/philconal/vo-web:<sha>` only (Caddy serving
 `dist`; no `latest`, which re-running an old run would move back to old code), then, when the
 repo variable `DEPLOY_HOST` is set, SSHes to that host and runs `deploy/deploy.sh web <sha>` in the clone at
 `$DEPLOY_PATH/virtual-office-web`.
