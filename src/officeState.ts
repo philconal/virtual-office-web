@@ -1,4 +1,6 @@
 // Office state on the client: what each agent is doing and what it said, built from runtime events.
+import { withPerson, type Person } from "./people";
+
 export type Status = "idle" | "working" | "waiting";
 export const STATUS_LABEL: Record<Status, string> = { idle: "rảnh", working: "đang làm", waiting: "chờ duyệt" };
 export type Agent = {
@@ -9,7 +11,7 @@ export type PendingApproval = { approvalId: string; tool: string; argsPreview: s
 export type Approval = {
   id: string; agentId: string; taskId: string; tool: string; args: unknown; argsPreview: string; createdAt: string;
 };
-export type AgentView = Agent & { log: LogEntry[]; pendingApproval: PendingApproval | null };
+export type AgentView = Agent & { log: LogEntry[]; pendingApproval: PendingApproval | null; person?: Person };
 export type State = { agents: Record<string, AgentView> };
 export type OfficeEvent = {
   eventId: string; type: string; agentId: string | null; taskId: string | null; ts: string;
@@ -68,6 +70,8 @@ export function reduce(state: State, e: OfficeEvent): State {
     const a = Object.values(state.agents).find((x) => x.pendingApproval?.approvalId === e.payload.approvalId);
     return a ? { agents: { ...state.agents, [a.id]: { ...a, pendingApproval: null } } } : state;
   }
+  if (e.type === "PERSON_STATUS_CHANGED" && e.agentId)
+    return withPerson(state, e.agentId, e.payload.status ? { availability: e.payload.status, until: e.payload.until ?? null } : null);
   const a = e.agentId ? state.agents[e.agentId] : undefined;
   if (!a) return state;
   const next = { ...a };

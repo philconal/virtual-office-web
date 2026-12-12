@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cancelTask, decideApproval, EVENT_PAGE, getTaskEvents, getTasks, sendTask, TASK_PAGE, type TaskView } from "./api";
 import { ACTIVE, chatFromTasks, durationLabel, eventsAfter, logFromEvents, withFirstPage } from "./history";
 import type { AgentView, LogEntry, OfficeEvent } from "./officeState";
+import { PersonBadge } from "./PersonBadge";
 
 type Tab = "work" | "chat" | "history";
 const TABS: [Tab, string][] = [["work", "Công việc"], ["chat", "Chat"], ["history", "Lịch sử"]];
@@ -141,6 +142,7 @@ export function AgentPanel({ agent, online, onClose, onRefresh, onEdit }: {
         <div>
           <div className="title">{agent.avatar === "robot" ? "🤖" : "🧑‍💻"} {agent.name}</div>
           <div className="muted">{agent.role}</div>
+          {agent.person && <PersonBadge person={agent.person} />}
         </div>
         <div className="panel-actions">
           {onEdit && <button className="edit" onClick={onEdit} aria-label={`Sửa ${agent.name}`}>Sửa</button>}

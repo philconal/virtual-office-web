@@ -75,3 +75,7 @@ select { background: rgba(0,0,0,0.3); color: inherit; border: 1px solid rgba(255
 .inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .inline-form input { flex: 1; min-width: 160px; }
 .invite-link { word-break: break-all; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
+.person { white-space: nowrap; }
+.consent { width: min(440px, 92vw); max-height: 90vh; overflow-y: auto; box-sizing: border-box; line-height: 1.45; }
+.consent ul { margin: 0; padding-left: 18px; }
+.consent a.send { text-align: center; text-decoration: none; }

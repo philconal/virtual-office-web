@@ -1,10 +1,13 @@
 import { Canvas } from "@react-three/fiber";
 import { type Dispatch, Suspense, type FormEvent, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
-  connectEvents, createConnection, createWorkspace, getAgents, getConnections, getEvents, getMe, getPendingApprovals,
+  connectEvents, createConnection, createWorkspace, getAgents, getConnections, getEvents, getMe, getPendingApprovals, getPeopleStatus,
   getUsage, inviteToken, login, logout, setBudget, setWorkspace, TOKEN_KEY, WORKSPACE_KEY, type Connection, type Me,
 } from "./api";
+import { Consent } from "./Consent";
 import { Invite } from "./Invite";
+import { consentToken, microsoftLabel, withPeople, type PersonStatus } from "./people";
+import { PersonBadge } from "./PersonBadge";
 import { Members } from "./Members";
 import { affectsUsage, budgetBar, type UsageReport } from "./usage";
 import { boxesFromLayout, type Box } from "./collision";
@@ -22,17 +25,22 @@ import { Timeline } from "./TimelineView";
 import { mergeFeed } from "./timeline";
 import "./ui.css";
 
-type Action = { kind: "agents"; agents: Agent[] } | { kind: "approvals"; approvals: Approval[] } | { kind: "event"; e: OfficeEvent };
+type Action =
+  | { kind: "agents"; agents: Agent[] } | { kind: "approvals"; approvals: Approval[] } | { kind: "people"; people: PersonStatus[] }
+  | { kind: "event"; e: OfficeEvent };
 
 function office(s: State | null, a: Action): State | null {
   if (a.kind === "agents") // keep the log across reconnects
     return { agents: Object.fromEntries(a.agents.map((x) => [x.id, { log: [], pendingApproval: null, ...s?.agents[x.id], ...x }])) };
   if (a.kind === "approvals") return s && withApprovals(s, a.approvals);
+  if (a.kind === "people") return s && withPeople(s, a.people);
   return s && reduce(s, a.e);
 }
 
 const loadApprovals = (dispatch: Dispatch<Action>) =>
   getPendingApprovals().then((approvals) => dispatch({ kind: "approvals", approvals }), () => {});
+const loadPeople = (dispatch: Dispatch<Action>) =>
+  getPeopleStatus().then((people) => dispatch({ kind: "people", people }), () => {});
 
 // plain fetch, not getJSON: the kit must not receive the session token (it is served from the API host, CORS without credentials)
 async function kitJSON<T>(file: string): Promise<T> {
@@ -69,6 +77,8 @@ export function App() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  const consent = consentToken(hash);
+  if (consent) return <Consent token={consent.token} result={consent.result} />;
   const invite = inviteToken(hash);
   if (invite) return <Invite token={invite} onDone={() => { location.hash = ""; setToken(localStorage.getItem(TOKEN_KEY)); }} />;
   return token ? <OfficeView token={token} /> : <Login onLogin={() => setToken(localStorage.getItem(TOKEN_KEY))} />;
@@ -198,7 +208,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         if (open && me) sendRef.current({ type: "PRESENCE", x: me[0], z: me[1], rotY: rotY.current });
         if (open) loadUsage();
         if (open) getEvents(50).then((events) => setFeed((f) => mergeFeed(f, events)), () => {});
-        if (open) getAgents().then((agents) => { dispatch({ kind: "agents", agents }); loadApprovals(dispatch); }, () => {});
+        if (open) getAgents().then((agents) => { dispatch({ kind: "agents", agents }); loadApprovals(dispatch); loadPeople(dispatch); }, () => {});
       },
     );
     sendRef.current = events.send;
@@ -260,6 +270,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         {agents.map((a) => (
           <button key={a.id} className={`agent-row ${a.id === selected ? "selected" : ""}`} onClick={() => setSelected(a.id)}>
             <span className={`dot ${a.status}`} /> {a.name} <span className="muted">· {STATUS_LABEL[a.status]}</span>
+            {a.person && <> · <PersonBadge person={a.person} /></>}
           </button>
         ))}
         {owner && <button className="send" onClick={() => openBuilder(null)}>+ Agent mới</button>}
@@ -318,11 +329,23 @@ function Costs({ usage, workspaceId, owner, onSaved }: { usage: UsageReport; wor
   );
 }
 
+type Kind = "github" | "anthropic" | "microsoft" | "microsoft-fake";
+const SUBMIT: Record<Kind, string> = {
+  github: "Thêm kết nối GitHub", anthropic: "Thêm API key Anthropic", microsoft: "Thêm kết nối Microsoft 365", "microsoft-fake": "Thêm Microsoft giả",
+};
+const SECRET: Record<Exclude<Kind, "microsoft-fake">, [placeholder: string, label: string]> = {
+  github: ["GitHub token (PAT)", "Mã truy cập GitHub (PAT)"],
+  anthropic: ["API key Anthropic", "API key Anthropic"],
+  microsoft: ["Client secret", "Client secret của ứng dụng Microsoft"],
+};
+
 function Connections() {
   const [list, setList] = useState<Connection[]>([]);
-  const [kind, setKind] = useState<"github" | "anthropic">("github");
+  const [kind, setKind] = useState<Kind>("github");
   const [name, setName] = useState("");
   const [pat, setPat] = useState("");
+  const [tenantId, setTenantId] = useState("");
+  const [clientId, setClientId] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const reload = () => getConnections().then(setList, () => {});
@@ -333,9 +356,15 @@ function Connections() {
     setSending(true);
     setError("");
     try {
-      await createConnection({ kind, name: name.trim(), token: pat.trim() });
+      await createConnection(
+        kind === "microsoft-fake" ? { kind: "microsoft", name: name.trim(), token: "-", fake: true }
+        : kind === "microsoft" ? { kind, name: name.trim(), token: pat.trim(), tenantId: tenantId.trim(), clientId: clientId.trim() }
+        : { kind, name: name.trim(), token: pat.trim() },
+      );
       setName("");
       setPat("");
+      setTenantId("");
+      setClientId("");
       reload();
     } catch (err) {
       setError((err as Error).message);
@@ -349,18 +378,31 @@ function Connections() {
       <div className="section">Kết nối</div>
       {list.length === 0 && <div className="muted">Chưa có kết nối nào.</div>}
       {list.map((c) => (
-        <div key={c.id}>{c.name} <span className="muted">· {c.kind === "anthropic" ? "Anthropic" : `${c.meta.login} · ${c.toolCount} tool`}</span></div>
+        <div key={c.id}>{c.name} <span className="muted">· {
+          c.kind === "anthropic" ? "Anthropic" : c.kind === "microsoft" ? microsoftLabel(c.meta) : `${c.meta.login} · ${c.toolCount} tool`
+        }</span></div>
       ))}
-      <select aria-label="Loại kết nối" value={kind} onChange={(e) => setKind(e.target.value as "github" | "anthropic")}>
+      <select aria-label="Loại kết nối" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
         <option value="github">GitHub</option>
         <option value="anthropic">Anthropic</option>
+        <option value="microsoft">Microsoft 365</option>
+        {import.meta.env.DEV && <option value="microsoft-fake">Microsoft giả (demo)</option>}
       </select>
       <input placeholder="Tên kết nối" aria-label="Tên kết nối" value={name} onChange={(e) => setName(e.target.value)} required />
-      <input type="password" placeholder={kind === "github" ? "GitHub token (PAT)" : "API key Anthropic"}
-        aria-label={kind === "github" ? "Mã truy cập GitHub (PAT)" : "API key Anthropic"} autoComplete="off" value={pat}
-        onChange={(e) => setPat(e.target.value)} required />
+      {kind === "microsoft" && (
+        <>
+          <input placeholder="Tenant ID" aria-label="Tenant ID Microsoft" autoComplete="off" value={tenantId}
+            onChange={(e) => setTenantId(e.target.value)} required />
+          <input placeholder="Client ID" aria-label="Client ID ứng dụng Microsoft" autoComplete="off" value={clientId}
+            onChange={(e) => setClientId(e.target.value)} required />
+        </>
+      )}
+      {kind !== "microsoft-fake" && (
+        <input type="password" placeholder={SECRET[kind][0]} aria-label={SECRET[kind][1]} autoComplete="off" value={pat}
+          onChange={(e) => setPat(e.target.value)} required />
+      )}
       {error && <div className="error">{error}</div>}
-      <button className="send" disabled={sending}>{kind === "github" ? "Thêm kết nối GitHub" : "Thêm API key Anthropic"}</button>
+      <button className="send" disabled={sending}>{SUBMIT[kind]}</button>
     </form>
   );
 }

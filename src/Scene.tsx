@@ -6,11 +6,13 @@ import { Group, Object3D, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { SkeletonUtils } from "three-stdlib";
 import { assetUrl, KIT, type KitItem } from "./assets";
-import { avatarId, tintShirt } from "./avatar";
+import { avatarId, fadeAvatar, tintShirt } from "./avatar";
 import { move, type Box } from "./collision";
 import { ZONE_LABEL } from "./minimap";
 import { findPath, nearestFree, type Grid } from "./navgrid";
 import { STATUS_LABEL, type AgentView, type Seat } from "./officeState";
+import { personBadge } from "./people";
+import { PersonBadge } from "./PersonBadge";
 
 export type Layout = {
   shell: string;
@@ -225,8 +227,10 @@ export function AgentAvatar({ agent, seat, stand, grid, selected, onSelect, posi
     agent,
   );
   const start = useRef(spot.position); // first frame: appear seated, no walk
+  const dim = !!agent.person && personBadge(agent.person.availability, null, new Date()).dim;
 
   useEffect(() => () => { delete positions.current[agent.id]; }, [positions, agent.id]);
+  useEffect(() => fadeAvatar(avatar, dim), [avatar, dim]);
 
   useFrame((_, dt) => {
     const p = g.current.position, [tx, , tz] = spot.position, r = route.current;
@@ -261,6 +265,7 @@ export function AgentAvatar({ agent, seat, stand, grid, selected, onSelect, posi
       <primitive object={avatar} />
       <Html position={[0, 2.05, 0]} center distanceFactor={5} className={`tag ${selected ? "selected" : ""}`}>
         <span className={`dot ${agent.status}`} role="img" aria-label={STATUS_LABEL[agent.status]} /> {agent.name}
+        {agent.person && <> · <PersonBadge person={agent.person} /></>}
       </Html>
     </group>
   );

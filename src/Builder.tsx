@@ -1,7 +1,11 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { archiveAgent, GONE, getAgent, getModels, getTools, type AgentDetail, type ApprovalMode, type Catalog, type CatalogTool, type ToolConfig } from "./api";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  archiveAgent, GONE, getAgent, getConnections, getModels, getPersonLink, getTools, linkPerson, renewConsentLink, setFakeStatus, unlinkPerson,
+  type AgentDetail, type ApprovalMode, type Catalog, type CatalogTool, type Connection, type PersonLink, type ToolConfig,
+} from "./api";
 import { defaultApproval, emptyForm, formFromAgent, PROMPT_MAX, save, validate, type AgentForm } from "./builderForm";
 import { STATUS_LABEL, type Agent, type Seat } from "./officeState";
+import { AVAILABILITY, CONSENT_LABEL, consentLink, microsoftLabel, personBadge, type Availability } from "./people";
 import "./builder.css";
 
 function Field({ label, error, wide, children }: { label: string; error?: string; wide?: boolean; children: ReactNode }) {
@@ -11,6 +15,101 @@ function Field({ label, error, wide, children }: { label: string; error?: string
       {children}
       {error && <span className="error">{error}</span>}
     </label>
+  );
+}
+
+function PersonSection({ slug }: { slug: string }) {
+  const [link, setLink] = useState<PersonLink | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [connectionId, setConnectionId] = useState("");
+  const [email, setEmail] = useState("");
+  const [consentUrl, setConsentUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [fake, setFake] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getConnections().then((list) => setConnections(list.filter((c) => c.kind === "microsoft")), (e) => setError(e.message));
+    getPersonLink(slug).then((l) => { setLink(l); setLoaded(true); }, (e) => setError(e.message));
+  }, [slug]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const showLink = (url: string) => { setConsentUrl(consentLink(location.origin, location.pathname, url)); setCopied(false); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const r = await linkPerson(slug, connectionId || connections[0].id, email.trim());
+      setLink(r.link);
+      setEmail("");
+      showLink(r.consentUrl);
+    });
+  };
+  const unlink = () => {
+    if (!confirm(`Gỡ liên kết với ${link!.displayName}? Agent sẽ không còn hiện trạng thái của người này.`)) return;
+    run(async () => { await unlinkPerson(slug); setLink(null); setConsentUrl(""); });
+  };
+  const copy = () => navigator.clipboard.writeText(consentUrl).then(() => setCopied(true), () => setError("Không sao chép được, hãy chọn và copy thủ công"));
+  const linkedFake = !!link && connections.some((c) => c.id === link.connectionId && c.meta.fake);
+
+  return (
+    <section className="b-card">
+      <h2>5. Người thật (Microsoft 365)</h2>
+      <p className="muted b-hint">Hiện trạng thái Teams/lịch của một người thật trên agent này. Người đó phải tự đăng nhập Microsoft để đồng ý.</p>
+      {error && <div className="error" role="alert">{error}</div>}
+      {!loaded ? !error && <div className="muted">Đang tải…</div> : link ? (
+        <>
+          <div>{link.displayName} <span className="muted">· {link.email} · {CONSENT_LABEL[link.consent]}</span></div>
+          <div className="b-row">
+            {link.consent === "pending" && (
+              <button className="b-ghost" disabled={busy} onClick={() => run(async () => showLink((await renewConsentLink(slug)).consentUrl))}>Tạo lại link</button>
+            )}
+            <button className="b-danger" disabled={busy} onClick={unlink}>Gỡ liên kết</button>
+          </div>
+          {linkedFake && (
+            <Field label="Trạng thái giả (demo)">
+              <select value={fake} disabled={busy}
+                onChange={(e) => { const v = e.target.value as Availability; setFake(v); run(() => setFakeStatus(slug, v)); }}>
+                <option value="" disabled>Chọn trạng thái…</option>
+                {AVAILABILITY.map((a) => <option key={a} value={a}>{personBadge(a, null, new Date()).label}</option>)}
+              </select>
+            </Field>
+          )}
+        </>
+      ) : connections.length === 0 ? (
+        <div className="muted">Chưa có kết nối Microsoft 365. Thêm ở mục Kết nối trong văn phòng.</div>
+      ) : (
+        <form className="b-row bottom" onSubmit={submit}>
+          <Field label="Kết nối">
+            <select value={connectionId || connections[0].id} onChange={(e) => setConnectionId(e.target.value)}>
+              {connections.map((c) => <option key={c.id} value={c.id}>{c.name} · {microsoftLabel(c.meta)}</option>)}
+            </select>
+          </Field>
+          <Field label="Email Microsoft của người đó">
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </Field>
+          <button className="send" disabled={busy}>Liên kết</button>
+        </form>
+      )}
+      {consentUrl && (
+        <div className="b-consent">
+          <div className="muted">Gửi link này cho người đó; link hết hạn sau 7 ngày.</div>
+          <div className="invite-link">{consentUrl}</div>
+          <button className="b-ghost" onClick={copy}>{copied ? "Đã sao chép" : "Sao chép link"}</button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -229,6 +328,8 @@ export function Builder({ slug, agents, seats, onClose }: { slug: string | null;
                   </Field>
                 </div>
               </section>
+
+              {detail && !gone && <PersonSection slug={detail.id} />}
             </>
           )}
         </div>
