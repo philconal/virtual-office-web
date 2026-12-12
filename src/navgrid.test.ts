@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildGrid, findPath, findPathRaw, nearestFree, type Grid } from "./navgrid";
 
-const read = (f: string) => JSON.parse(readFileSync(new URL(`../../blender/out/kit/${f}`, import.meta.url), "utf8"));
+// the real kit, from a clone of virtual-office-kit next to this repo (same KIT_DIR as vite.config.ts)
+const kitDir = process.env.KIT_DIR ?? "../virtual-office-kit/out/kit";
+const read = (f: string) => JSON.parse(readFileSync(join(kitDir, f), "utf8"));
 const layout = read("layout.json");
 const items = Object.fromEntries(read("manifest.json").items.map((i: { id: string; size_m: unknown }) => [i.id, i]));
 const grid = buildGrid(layout, items);

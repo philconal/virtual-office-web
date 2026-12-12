@@ -1,24 +1,31 @@
 name: web
 
-on:
-  push:
-    paths: [web/**, blender/out/kit/**, .github/workflows/web.yml]
-  pull_request:
-    paths: [web/**, blender/out/kit/**, .github/workflows/web.yml]
+on: [push, pull_request]
 
 jobs:
   test:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web
+        working-directory: virtual-office-web
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: virtual-office-web
+      # navgrid.test.ts reads the real layout.json/manifest.json from ../virtual-office-kit (KIT_DIR default)
+      - uses: actions/checkout@v7
+        with:
+          repository: philconal/virtual-office-kit
+          path: virtual-office-kit
+          sparse-checkout: |
+            out/kit/layout.json
+            out/kit/manifest.json
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: virtual-office-web/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -39,7 +46,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: web
+          context: .
           push: true
           tags: |
             ghcr.io/philconal/virtual-office-web:${{ github.sha }}
@@ -48,7 +55,8 @@ jobs:
   deploy:
     needs: image
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
-    uses: ./.github/workflows/deploy.yml
+    # deploy.yml của repo hạ tầng SSH vào VPS chạy deploy.sh; secrets deploy đặt ở environment production của repo này
+    uses: philconal/virtual-office/.github/workflows/deploy.yml@main
     with:
       service: web
     secrets: inherit
