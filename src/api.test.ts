@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   answerRequirement, connectEvents, consentStartUrl, createConnection, createTelegramLinkCode, decideApproval, decidePlan, eventsUrl, getAgents,
-  getPeopleStatus, getPersonLink, linkPerson, login, NO_TELEGRAM_BOT, peekConsent, renewConsentLink, sendTask, setFakeStatus, TOKEN_KEY,
+  getDigest, getPeopleStatus, getPersonLink, getRequirementAlerts, linkPerson, login, NO_TELEGRAM_BOT, peekConsent, renewConsentLink, sendTask,
+  setDigest, setFakeStatus, TOKEN_KEY,
   unlinkPerson, WORKSPACE_KEY,
 } from "./api";
 
@@ -282,6 +283,20 @@ test("plan decision and owner answer post the backend field names, and a 409 sho
   expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ decision: "COMMENT", text: "thêm test" });
   vi.stubGlobal("fetch", reply(409, { error: "Yêu cầu không chờ câu trả lời" }));
   await expect(answerRequirement("r1", "ok")).rejects.toThrow("Yêu cầu không chờ câu trả lời");
+});
+
+test("tracker alerts and digest hit the backend paths, and a 400 on the digest shows the backend text", async () => {
+  const fetch = reply(200, { hour: 8, timeZone: "Asia/Tokyo" });
+  vi.stubGlobal("fetch", fetch);
+  await getRequirementAlerts("r1");
+  expect(await getDigest("w1")).toEqual({ hour: 8, timeZone: "Asia/Tokyo" });
+  await setDigest("w1", { hour: 8, timeZone: "Asia/Tokyo" });
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+    ["/api/requirements/r1/alerts", "GET"], ["/api/workspaces/w1/digest", "GET"], ["/api/workspaces/w1/digest", "PUT"],
+  ]);
+  expect(JSON.parse(fetch.mock.calls[2][1]?.body as string)).toEqual({ hour: 8, timeZone: "Asia/Tokyo" });
+  vi.stubGlobal("fetch", reply(400, { error: "timeZone: múi giờ không hợp lệ Mars/Base" }));
+  await expect(setDigest("w1", { hour: 8, timeZone: "Mars/Base" })).rejects.toThrow("timeZone: múi giờ không hợp lệ Mars/Base");
 });
 
 test("link code 409 (workspace has no bot) says a Telegram connection is needed first", async () => {

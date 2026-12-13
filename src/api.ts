@@ -1,3 +1,5 @@
+import type { TrackerAlert } from "./trackerAlerts";
+import type { Digest } from "./digestForm";
 import type { Agent, Approval, OfficeEvent } from "./officeState";
 import type { Availability, ConsentState, PersonStatus } from "./people";
 import type { UsageReport } from "./usage";
@@ -317,3 +319,9 @@ export const getTelegramLink = () => getJSON<TelegramLinkStatus>("/api/telegram/
 export const createTelegramLinkCode = () =>
   call<TelegramLinkCode>("/api/telegram/link-code", "POST", undefined, "Tạo mã liên kết thất bại", { 409: NO_TELEGRAM_BOT });
 export const unlinkTelegram = () => call<null>("/api/telegram/link", "DELETE", undefined, "Huỷ liên kết thất bại");
+
+// Tracker (VIRT-72): cảnh báo của yêu cầu, giờ báo cáo buổi sáng (chỉ owner, member nhận 403).
+export const getRequirementAlerts = (id: string) => getJSON<TrackerAlert[]>(`/api/requirements/${id}/alerts`);
+export const getDigest = (workspaceId: string) => getJSON<Digest>(`/api/workspaces/${workspaceId}/digest`);
+export const setDigest = (workspaceId: string, d: Digest) =>
+  call<Digest>(`/api/workspaces/${workspaceId}/digest`, "PUT", d, "Lưu giờ báo cáo thất bại");

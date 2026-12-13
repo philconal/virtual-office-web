@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { cancelRequirement, createRequirement, getRequirement, getRequirements, getTeams, type Requirement, type Team } from "./api";
 import { blockedReason, currentStepLabel, finished, historyLine, REQUIREMENT_STATUS_LABEL, stepState } from "./requirementState";
+import { Alerts } from "./Alerts";
 import { Conversation } from "./Conversation";
 import { PlanView } from "./PlanView";
 
@@ -78,6 +79,7 @@ export function Requirements({ tick, owner, openFirst = null, onClose }: { tick:
           {reason !== null && <div className="blocked" role="alert">Bị chặn: {reason || "không rõ lý do"}</div>}
           <div className="req-body">{detail.body}</div>
           <PlanView requirement={detail} owner={owner} onChanged={setDetail} />
+          <Alerts requirementId={detail.id} tick={tick} />
           <Conversation requirement={detail} owner={owner} tick={tick} onChanged={setDetail} />
           <div className="section">Các bước</div>
           <ol className="steps">

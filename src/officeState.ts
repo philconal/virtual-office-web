@@ -87,6 +87,16 @@ export function reduce(state: State, e: OfficeEvent): State {
   return { agents: { ...state.agents, [a.id]: next } };
 }
 
+export const TRACKER = "tracker";
+
+// Agent không có ghế (Tracker, hoặc lounge hết chỗ) đứng thành hàng ở lễ tân, lệch khỏi tâm vì người chơi xuất hiện ở tâm.
+const STAND_GAP = 0.8;
+export function standFor(i: number, zone: { x: number[]; z: number[] }): [number, number] {
+  const x0 = (zone.x[0] + zone.x[1]) / 2 + 1, z0 = (zone.z[0] + zone.z[1]) / 2 - 1.2;
+  const perRow = Math.max(1, Math.floor((zone.x[1] - 0.4 - x0) / STAND_GAP) + 1);
+  return [x0 + (i % perRow) * STAND_GAP, Math.max(zone.z[0] + 0.4, z0 - Math.floor(i / perRow) * STAND_GAP)];
+}
+
 export function seatFor(agent: Agent, status: Status, seats: Seat[], taken: Set<string>): Seat | undefined {
   if (!agent.deskSeat) return undefined;
   if (status !== "idle") return seats.find((s) => s.id === agent.deskSeat);
