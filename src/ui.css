@@ -36,6 +36,22 @@ textarea { resize: none; background: rgba(0,0,0,0.3); color: inherit; border: 1p
 .send.reject { background: #ff8a7a; }
 .connections { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
 .section { font-weight: 600; }
+.checks { display: flex; flex-direction: column; gap: 4px; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 8px; margin: 0; }
+.checks label { display: flex; align-items: center; gap: 6px; }
+.req-row { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.req-row:hover { background: rgba(255,255,255,0.06); }
+.req-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.req-status { flex: none; white-space: nowrap; line-height: 1.4; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: rgba(255,255,255,0.1); }
+.req-status.active { background: rgba(242,181,68,0.25); }
+.req-status.blocked { background: rgba(255,107,91,0.25); }
+.req-status.done { background: rgba(92,207,134,0.25); }
+.req-body { white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
+.blocked { padding: 9px; border-radius: 8px; background: rgba(255,107,91,0.15); color: #ffb3a8; }
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.steps li { padding: 4px 8px; border-radius: 8px; }
+.steps li.done { color: #a6a39b; }
+.steps li.done::after { content: " ✓"; color: #5ccf86; }
+.steps li.current { background: rgba(242,181,68,0.2); outline: 1px solid #f2b544; font-weight: 600; }
 progress { width: 100%; accent-color: #f2b544; }
 progress.over { accent-color: #ff8a7a; }
 .banner { top: 14px; left: 50%; transform: translateX(-50%); max-width: 520px; color: #ff8a7a; }
@@ -75,19 +91,3 @@ select { background: rgba(0,0,0,0.3); color: inherit; border: 1px solid rgba(255
 .inline-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .inline-form input { flex: 1; min-width: 160px; }
 .invite-link { word-break: break-all; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
-.checks { display: flex; flex-direction: column; gap: 4px; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 8px; margin: 0; }
-.checks label { display: flex; align-items: center; gap: 6px; }
-.req-row { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-.req-row:hover { background: rgba(255,255,255,0.06); }
-.req-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.req-status { flex: none; white-space: nowrap; line-height: 1.4; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: rgba(255,255,255,0.1); }
-.req-status.active { background: rgba(242,181,68,0.25); }
-.req-status.blocked { background: rgba(255,107,91,0.25); }
-.req-status.done { background: rgba(92,207,134,0.25); }
-.req-body { white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
-.blocked { padding: 9px; border-radius: 8px; background: rgba(255,107,91,0.15); color: #ffb3a8; }
-.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
-.steps li { padding: 4px 8px; border-radius: 8px; }
-.steps li.done { color: #a6a39b; }
-.steps li.done::after { content: " ✓"; color: #5ccf86; }
-.steps li.current { background: rgba(242,181,68,0.2); outline: 1px solid #f2b544; font-weight: 600; }
