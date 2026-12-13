@@ -73,3 +73,10 @@ test("timeline has short lines for requirement events, named by the team leader"
   expect(step({ status: "cancelled", stepIndex: 0 })).toBe("⛔ Lan · yêu cầu đã huỷ");
   expect(mergeFeed([], [ev("REQUIREMENT_CREATED", { title: "x" })])).toHaveLength(1);
 });
+
+test("timeline has short lines for meeting start and end", () => {
+  expect(timelineText(ev("MEETING_STARTED", { agenda: "Kế hoạch\n trang đăng nhập" }), "Lan")).toBe("🗣 Lan · bắt đầu họp: Kế hoạch trang đăng nhập");
+  expect(timelineText(ev("MEETING_ENDED", { status: "ended" }), "Lan")).toBe("🗣 Lan · kết thúc họp");
+  expect(timelineText(ev("MEETING_ENDED", { status: "cancelled" }), "Lan")).toBe("⛔ Lan · cuộc họp đã huỷ");
+  expect(timelineText(ev("MEETING_TURN", { text: "x" }), "Lan")).toBeNull();
+});

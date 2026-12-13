@@ -325,3 +325,18 @@ export const getRequirementAlerts = (id: string) => getJSON<TrackerAlert[]>(`/ap
 export const getDigest = (workspaceId: string) => getJSON<Digest>(`/api/workspaces/${workspaceId}/digest`);
 export const setDigest = (workspaceId: string, d: Digest) =>
   call<Digest>(`/api/workspaces/${workspaceId}/digest`, "PUT", d, "Lưu giờ báo cáo thất bại");
+
+// Cuộc họp (VIRT-64): speaker là slug agent, null khi owner nói (userId, speakerName là tên hiển thị của owner).
+export type MeetingStatus = "running" | "closing" | "ended" | "cancelled";
+export type MeetingTurnView = {
+  id: number; round: number; seq: number; speaker: string | null; userId: string | null; speakerName: string; text: string;
+  taskId: string | null; createdAt: string;
+};
+export type Meeting = {
+  id: string; requirementId: string; teamId: string; stepIndex: number; agenda: string; participants: string[]; roundsDefault: number;
+  roundsMax: number; round: number; status: MeetingStatus; summary: string | null; decisions: string[] | null; startedAt: string;
+  endedAt: string | null; turns: MeetingTurnView[];
+};
+export const getRequirementMeetings = (id: string) => getJSON<Meeting[]>(`/api/requirements/${id}/meetings`);
+export const sayInMeeting = (id: string, text: string) =>
+  call<MeetingTurnView>(`/api/meetings/${id}/turns`, "POST", { text }, "Gửi lời trong cuộc họp thất bại", { 409: "Cuộc họp không còn nhận lời (đang chốt hoặc đã kết thúc)" });

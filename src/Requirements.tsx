@@ -1,5 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { cancelRequirement, createRequirement, getRequirement, getRequirements, getTeams, type Requirement, type Team } from "./api";
+import {
+  cancelRequirement, createRequirement, getRequirement, getRequirementMeetings, getRequirements, getTeams, sayInMeeting,
+  type Meeting, type MeetingStatus, type Requirement, type Team,
+} from "./api";
+import { turnSpeaker } from "./meeting";
 import { blockedReason, currentStepLabel, finished, historyLine, REQUIREMENT_STATUS_LABEL, stepState } from "./requirementState";
 import { Alerts } from "./Alerts";
 import { Conversation } from "./Conversation";
@@ -7,15 +11,68 @@ import { PlanView } from "./PlanView";
 
 const when = (ts: string) => new Date(ts).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
+const MEETING_STATUS_LABEL: Record<MeetingStatus, string> = {
+  running: "đang họp", closing: "trưởng nhóm đang chốt biên bản", ended: "đã kết thúc", cancelled: "đã huỷ",
+};
+
+/** Biên bản một cuộc họp (FR-5.5); owner nói thêm khi cuộc họp đang chạy (FR-5.4), member chỉ xem. */
+function Minutes({ meeting, owner, onSaid }: { meeting: Meeting; owner: boolean; onSaid: () => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setError("");
+    try {
+      await sayInMeeting(meeting.id, text.trim());
+      setText("");
+      onSaid();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="minutes" role="log" aria-label={`Biên bản cuộc họp bước ${meeting.stepIndex + 1}`}>
+      <div>
+        <span className="section">Cuộc họp bước {meeting.stepIndex + 1}</span>
+        <span className="muted"> · {MEETING_STATUS_LABEL[meeting.status] ?? meeting.status} · vòng {meeting.round}/{meeting.roundsDefault}</span>
+      </div>
+      <div className="muted">{meeting.agenda}</div>
+      {meeting.turns.length === 0 && <div className="muted">Chưa ai nói.</div>}
+      {meeting.turns.map((t) => (
+        <div key={t.seq} className={`turn ${t.speaker ? "" : "owner"}`}>
+          <span className="muted">[Vòng {t.round}]</span> <b>{turnSpeaker(t)}</b>: {t.text}
+        </div>
+      ))}
+      {meeting.summary && <div><span className="section">Tóm tắt:</span> {meeting.summary}</div>}
+      {!!meeting.decisions?.length && <ul>{meeting.decisions.map((d, i) => <li key={i}>{d}</li>)}</ul>}
+      {owner && meeting.status === "running" && (
+        <form className="inline-form" onSubmit={submit}>
+          <input aria-label="Tham gia cuộc họp" placeholder="Tham gia: nói với cuộc họp…" maxLength={2000} value={text}
+            onChange={(e) => setText(e.target.value)} required />
+          <button className="send" disabled={sending || !text.trim()}>Gửi</button>
+        </form>
+      )}
+      {error && <div className="error" role="alert">{error}</div>}
+    </div>
+  );
+}
+
 /**
- * Yêu cầu (FR-3.1, FR-3.4 phần bước/lịch sử). tick tăng mỗi khi có sự kiện REQUIREMENT_* trên WebSocket: tải lại
- * danh sách và trang đang mở thay vì tự áp payload, vì sự kiện không mang đủ bước/lịch sử.
+ * Yêu cầu (FR-3.1, FR-3.4 phần bước/lịch sử). tick tăng mỗi khi có sự kiện REQUIREMENT_* hoặc MEETING_* trên WebSocket:
+ * tải lại danh sách và trang đang mở thay vì tự áp payload, vì sự kiện không mang đủ bước/lịch sử/biên bản.
  */
 export function Requirements({ tick, owner, openFirst = null, onClose }: { tick: number; owner: boolean; openFirst?: string | null; onClose: () => void }) {
   const [list, setList] = useState<Requirement[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [openId, setOpenId] = useState<string | null>(openFirst);
   const [detail, setDetail] = useState<Requirement | null>(null);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [error, setError] = useState("");
   const [teamId, setTeamId] = useState("");
   const [title, setTitle] = useState("");
@@ -27,10 +84,13 @@ export function Requirements({ tick, owner, openFirst = null, onClose }: { tick:
   useEffect(() => { getRequirements().then(setList, (e) => setError(e.message)); }, [tick]);
   useEffect(() => {
     setDetail(null);
+    setMeetings([]);
     setConfirming(false);
   }, [openId]);
+  const loadMeetings = (id: string) => getRequirementMeetings(id).then(setMeetings, (e) => setError(e.message));
   useEffect(() => {
     if (openId) getRequirement(openId).then(setDetail, (e) => setError(e.message));
+    if (openId) loadMeetings(openId);
   }, [openId, tick]);
 
   const submit = async (e: FormEvent) => {
@@ -89,6 +149,8 @@ export function Requirements({ tick, owner, openFirst = null, onClose }: { tick:
               </li>
             ))}
           </ol>
+          {meetings.length > 0 && <div className="section">Cuộc họp</div>}
+          {meetings.map((m) => <Minutes key={m.id} meeting={m} owner={owner} onSaid={() => loadMeetings(m.requirementId)} />)}
           <div className="section">Lịch sử</div>
           <div>
             {detail.history.map((h, i) => (

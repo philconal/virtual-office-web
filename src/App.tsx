@@ -2,7 +2,8 @@ import { Canvas } from "@react-three/fiber";
 import { type Dispatch, Suspense, type FormEvent, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   connectEvents, createConnection, createWorkspace, getAgents, getConnections, getEvents, getMe, getPendingApprovals, getPeopleStatus,
-  getUsage, inviteToken, login, logout, setBudget, setWorkspace, TOKEN_KEY, WORKSPACE_KEY, type Connection, type Me,
+  getRequirementMeetings, getRequirements, getUsage, inviteToken, login, logout, setBudget, setWorkspace, TOKEN_KEY, WORKSPACE_KEY,
+  type Connection, type Me,
 } from "./api";
 import { Consent } from "./Consent";
 import { Invite } from "./Invite";
@@ -16,12 +17,17 @@ import { Teams } from "./Teams";
 import { Workflows } from "./Workflows";
 import { affectsUsage, budgetBar, type UsageReport } from "./usage";
 import { boxesFromLayout, type Box } from "./collision";
-import { buildGrid, type Grid } from "./navgrid";
+import { buildGrid, nearestFree, type Grid } from "./navgrid";
 import { AgentPanel } from "./AgentPanel";
 import { Builder } from "./Builder";
-import { reduce, seatFor, standFor, STATUS_LABEL, TRACKER, withApprovals, type Agent, type Approval, type OfficeEvent, type Seat, type State } from "./officeState";
 import { DigestSettings } from "./Digest";
 import { TrackerAsk } from "./TrackerAsk";
+import { clipLine, simMeeting, speechBubbles, tvLines, tvMeeting } from "./meeting";
+import {
+  assignSeats, liveMeetings, reduce, reduceMeetings, standFor, STATUS_LABEL, TRACKER, withApprovals, type Agent, type Approval, type LiveMeeting,
+  type Meetings, type OfficeEvent, type State,
+} from "./officeState";
+import { finished } from "./requirementState";
 import { boundsOf } from "./minimap";
 import { Minimap } from "./MinimapView";
 import { AgentAvatar, KitBoundary, KitItems, Office, Player, type Layout, type Positions, type WalkTo } from "./Scene";
@@ -44,8 +50,15 @@ function office(s: State | null, a: Action): State | null {
   return s && reduce(s, a.e);
 }
 
+const meetingsOf = (m: Meetings, a: OfficeEvent | LiveMeeting[]) => (Array.isArray(a) ? liveMeetings(a) : reduceMeetings(m, a));
+
 const loadApprovals = (dispatch: Dispatch<Action>) =>
   getPendingApprovals().then((approvals) => dispatch({ kind: "approvals", approvals }), () => {});
+// Không có API "cuộc họp đang chạy": chỉ hỏi biên bản của yêu cầu đang ở bước họp, để vào giữa cuộc họp vẫn thấy người ngồi đúng chỗ.
+const loadMeetings = (dispatch: Dispatch<LiveMeeting[]>) =>
+  getRequirements()
+    .then((list) => Promise.all(list.filter((r) => !finished(r) && r.steps[r.stepIndex]?.type === "meeting").map((r) => getRequirementMeetings(r.id))))
+    .then((all) => dispatch(all.flat().filter((m) => m.status === "running" || m.status === "closing")), () => {});
 const loadPeople = (dispatch: Dispatch<Action>) =>
   getPeopleStatus().then((people) => dispatch({ kind: "people", people }), () => {});
 
@@ -178,6 +191,9 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const [kit, setKit] = useState<Kit | null>(null);
   const [kitError, setKitError] = useState("");
   const [state, dispatch] = useReducer(office, null);
+  const [meetings, dispatchMeeting] = useReducer(meetingsOf, {});
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const presence = useRef<PresenceFeed>({ users: {}, notify: null });
   const rotY = useRef(0);
   const sendRef = useRef<(m: object) => void>(() => {});
@@ -221,8 +237,10 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         }
         if (e.type === "USER_PRESENCE" || e.type === "USER_LEFT") return;
         if (affectsUsage(e.type)) loadUsage();
-        if (e.type.startsWith("REQUIREMENT_") || e.type.startsWith("PLAN_") || e.type.startsWith("PART_") || e.type === "TRACKER_ALERT" || e.type === "REPORT_SENT") setRequirementTick((t) => t + 1);
+        if (e.type.startsWith("REQUIREMENT_") || e.type.startsWith("PLAN_") || e.type.startsWith("PART_") || e.type.startsWith("MEETING_")
+          || e.type === "TRACKER_ALERT" || e.type === "REPORT_SENT") setRequirementTick((t) => t + 1);
         dispatch({ kind: "event", e });
+        dispatchMeeting(e);
         setFeed((f) => mergeFeed(f, [e]));
       },
       (open) => {
@@ -231,6 +249,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         if (open && me) sendRef.current({ type: "PRESENCE", x: me[0], z: me[1], rotY: rotY.current });
         if (open) loadUsage();
         if (open) getEvents(50).then((events) => setFeed((f) => mergeFeed(f, events)), () => {});
+        if (open) loadMeetings(dispatchMeeting);
         if (open) getAgents().then((agents) => { dispatch({ kind: "agents", agents }); loadApprovals(dispatch); loadPeople(dispatch); }, () => {});
       },
     );
@@ -240,15 +259,37 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
 
   const agents = state ? Object.values(state.agents) : [];
   const current = selected && state ? state.agents[selected] : null;
-  const taken = new Set<string>();
-  const seatOf: Record<string, Seat | undefined> = {};
+  const seatOf = kit ? assignSeats(agents, kit.layout.seats, meetings) : {};
+  // Agent không có ghế (Tracker, hoặc hết chỗ) đứng thành hàng ở lễ tân thay vì chồng lên chỗ người chơi xuất hiện.
   const standOf: Record<string, [number, number]> = {};
-  for (const a of [...agents].sort((x, y) => x.id.localeCompare(y.id))) {
-    const seat = kit ? seatFor(a, a.status, kit.layout.seats, taken) : undefined;
-    if (seat) taken.add(seat.id);
-    else if (kit) standOf[a.id] = standFor(Object.keys(standOf).length, kit.layout.zones.reception);
-    seatOf[a.id] = seat;
-  }
+  if (kit)
+    for (const a of [...agents].sort((x, y) => x.id.localeCompare(y.id)))
+      if (!seatOf[a.id]) standOf[a.id] = standFor(Object.keys(standOf).length, kit.layout.zones.reception);
+  const meetingNow = tvMeeting(meetings);
+  const bubbles = speechBubbles(meetings);
+  const openMinutes = (requirementId: string | null) => { setLinkedRequirement(requirementId); setView("requirements"); };
+  // Owner vào phòng họp bằng chính đường đi bộ + PRESENCE như bấm minimap; ghế là khối va chạm nên đứng ở ô trống sát ghế.
+  const joinMeeting = () => {
+    if (!kit) return;
+    const used = new Set(Object.values(seatOf).map((s) => s?.id));
+    const seat = kit.layout.seats.find((s) => s.zone === "meeting_room" && !used.has(s.id));
+    const z = kit.layout.zones.meeting_room;
+    const to: [number, number] = seat ? [seat.position[0], seat.position[2]] : [(z.x[0] + z.x[1]) / 2, (z.z[0] + z.z[1]) / 2];
+    walkRef.current?.(nearestFree(kit.grid, to));
+  };
+
+  // Chỉ khi dev: đo fps lúc họp đông người, ?simMeeting=8 hoặc gõ simMeeting(8) trong console (hàm trả về dùng để dừng).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const run = (n = 8) => simMeeting(Object.keys(stateRef.current?.agents ?? {}), n, (e) => { dispatch({ kind: "event", e }); dispatchMeeting(e); });
+    Object.assign(window, { simMeeting: run });
+    const n = Number(new URLSearchParams(location.search).get("simMeeting"));
+    if (!(n > 0 && state && kit)) return;
+    // chờ ảnh chụp cuộc họp từ REST lúc mở WebSocket về trước, không thì nó thay mất cuộc họp giả
+    let stop = () => {};
+    const t = setTimeout(() => { stop = run(n); }, 2000);
+    return () => { clearTimeout(t); stop(); };
+  }, [!!state, !!kit]);
 
   if (view === "builder")
     return (
@@ -294,12 +335,13 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
           <Suspense fallback={null}>
             {kit && (
               <KitItems.Provider value={kit.items}>
-                <Office layout={kit.layout} room={kit.room} />
+                <Office layout={kit.layout} room={kit.room}
+                  tv={meetingNow ? tvLines(meetingNow, (slug) => state?.agents[slug]?.name ?? slug) : null} />
                 <Player boxes={kit.boxes} grid={kit.grid} spawn={kit.spawn} positions={positions} walkRef={walkRef} onMove={onMove} />
                 <OtherUsers feed={presence} />
                 {agents.map((a) => (
                   <AgentAvatar key={a.id} agent={a} seat={seatOf[a.id]} stand={standOf[a.id] ?? kit.spawn} grid={kit.grid}
-                    selected={a.id === selected} onSelect={setSelected} positions={positions} />
+                    selected={a.id === selected} onSelect={setSelected} positions={positions} say={bubbles[a.id]} />
                 ))}
               </KitItems.Provider>
             )}
@@ -324,7 +366,15 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         {owner && <button className="send" onClick={() => openBuilder(null)}>+ Agent mới</button>}
         {owner && <button className="send" onClick={() => setView("members")}>Thành viên</button>}
         <button className="send" onClick={() => setView("teams")}>Nhóm</button>
-        <button className="send" onClick={() => setView("requirements")}>Yêu cầu</button>
+        <button className="send" onClick={() => openMinutes(null)}>Yêu cầu</button>
+        {meetingNow && (
+          <div className="meeting-now">
+            <div className="section">Đang họp</div>
+            <div className="muted">{clipLine(meetingNow.agenda, 80)}</div>
+            {owner && <button className="send" onClick={joinMeeting}>Tham gia</button>}
+            <button className="edit" onClick={() => openMinutes(meetingNow.requirementId)}>Xem biên bản</button>
+          </div>
+        )}
         {owner && <button className="send" onClick={() => setView("workflows")}>Quy trình</button>}
         {state?.agents[TRACKER] && <TrackerAsk onAsked={() => setSelected(TRACKER)} />}
         {usage && <Costs usage={usage} workspaceId={me.workspace.id} owner={owner} onSaved={loadUsage} />}

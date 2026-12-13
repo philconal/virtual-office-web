@@ -1,8 +1,8 @@
 // The 3D office: Blender kit props, the walking player and the agent avatars.
 import { Environment, Html, OrbitControls, useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Component, createContext, useContext, useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
-import { Group, Object3D, Vector3 } from "three";
+import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { CanvasTexture, Group, Mesh, MeshStandardMaterial, Object3D, SRGBColorSpace, Vector3, type Material } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { SkeletonUtils } from "three-stdlib";
 import { assetUrl, KIT, type KitItem } from "./assets";
@@ -50,6 +50,7 @@ function Preload({ id }: { id: string }) {
 const SPEED = 2.2; // m/s
 const RADIUS = 0.25;
 const WALK_SPEED = 1.2;
+const BUBBLE_MS = 6000;
 type Pt = [number, number];
 const UP = new Vector3(0, 1, 0);
 
@@ -88,7 +89,54 @@ function Shell({ id, room }: { id: string; room: Box }) {
   return <primitive object={scene} />;
 }
 
-export function Office({ layout, room }: { layout: Layout; room: Box }) {
+const TV_W = 1024, TV_H = 584; // cùng tỉ lệ màn 1.42 × 0.81 m
+
+function drawTv(canvas: HTMLCanvasElement, lines: string[]) {
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#101826";
+  c.fillRect(0, 0, TV_W, TV_H);
+  c.textBaseline = "top";
+  lines.forEach((text, i) => {
+    c.font = i === 0 ? "600 44px system-ui, sans-serif" : "34px system-ui, sans-serif";
+    c.fillStyle = i === 0 ? "#f2b544" : i === 1 ? "#5ccf86" : "#f1efe9";
+    c.fillText(text, 40, i < 2 ? 40 + i * 70 : 220 + (i - 2) * 80, TV_W - 80); // maxWidth: chữ rộng hơn thì co lại, không tràn
+  });
+}
+
+/** TV phòng họp: đang họp thì vẽ chương trình và lời cuối lên màn SM_TV_Screen, không họp thì để vật liệu gốc (màn tắt). */
+function Tv({ position, rotationY, lines }: { position: number[]; rotationY: number; lines: string[] | null }) {
+  const { scene } = useKitGLTF("SM_TV");
+  const copy = useMemo(() => scene.clone(), [scene]);
+  const live = useMemo(() => {
+    let screen: Mesh | undefined;
+    copy.traverse((o) => {
+      if (!screen && o instanceof Mesh && (o.name === "SM_TV_Screen" || (o.material as Material).name === "SM_TV_Screen")) screen = o;
+    });
+    if (!screen) return null; // kit cũ chưa tách màn thành node riêng
+    const canvas = Object.assign(document.createElement("canvas"), { width: TV_W, height: TV_H });
+    const map = new CanvasTexture(canvas);
+    map.flipY = false; // UV của kit theo quy ước glTF, flipY mặc định sẽ lật ngược chữ
+    map.colorSpace = SRGBColorSpace;
+    // clone: vật liệu gốc dùng chung với GLB trong cache và còn dùng lại làm màn tắt
+    const on = (screen.material as MeshStandardMaterial).clone();
+    Object.assign(on, { map, emissiveMap: map, emissiveIntensity: 0.9 });
+    on.color.set("#ffffff");
+    on.emissive.set("#ffffff");
+    return { screen, canvas, map, on, off: screen.material };
+  }, [copy]);
+  useEffect(() => () => { live?.map.dispose(); live?.on.dispose(); }, [live]);
+  const text = lines?.join("\n") ?? null;
+  useEffect(() => {
+    if (!live) return;
+    if (text === null) { live.screen.material = live.off; return; }
+    drawTv(live.canvas, text.split("\n"));
+    live.map.needsUpdate = true;
+    live.screen.material = live.on;
+  }, [live, text]);
+  return <primitive object={copy} position={position} rotation-y={rotationY} />;
+}
+
+export function Office({ layout, room, tv = null }: { layout: Layout; room: Box; tv?: string[] | null }) {
   return (
     <>
       <Shell id={layout.shell} room={room} />
@@ -98,7 +146,9 @@ export function Office({ layout, room }: { layout: Layout; room: Box }) {
           {ZONE_LABEL[k] ?? k}
         </Html>
       ))}
-      {layout.instances.map((e, i) => <Prop key={i} id={e.prop} position={e.position} rotationY={e.rotationY} />)}
+      {layout.instances.map((e, i) => e.prop === "SM_TV"
+        ? <Tv key={i} position={e.position} rotationY={e.rotationY} lines={tv} />
+        : <Prop key={i} id={e.prop} position={e.position} rotationY={e.rotationY} />)}
       {/* cùng file với preset "apartment" của drei, tự host trong kit: CSP không mở raw.githubusercontent.com */}
       <Environment files={`${KIT}/env/lebombo_1k.hdr`} environmentIntensity={0.6} />
       <hemisphereLight args={["#fff6ea", "#8a8580", 0.6]} />
@@ -214,10 +264,17 @@ export function Player({ boxes, grid, spawn, positions, walkRef, onMove }: {
 }
 
 /** An agent: walks a path around the furniture to its desk when working (stands there while waiting for approval) and to the lounge when idle; click to select. */
-export function AgentAvatar({ agent, seat, stand, grid, selected, onSelect, positions }: {
+export function AgentAvatar({ agent, seat, stand, grid, selected, onSelect, positions, say }: {
   agent: AgentView; seat: Seat | undefined; stand: Pt; grid: Grid; selected: boolean; onSelect: (id: string) => void;
-  positions: MutableRefObject<Positions>;
+  positions: MutableRefObject<Positions>; say?: { key: string; text: string };
 }) {
+  const [bubble, setBubble] = useState<string | null>(null);
+  useEffect(() => {
+    setBubble(say?.text ?? null);
+    if (!say) return;
+    const t = setTimeout(() => setBubble(null), BUBBLE_MS);
+    return () => clearTimeout(t);
+  }, [say?.key]);
   const g = useRef<Group>(null!);
   const spot = seat ?? { position: [stand[0], 0, stand[1]], rotationY: 0 };
   const arrived = useRef(false), walking = useRef(false);
@@ -267,6 +324,7 @@ export function AgentAvatar({ agent, seat, stand, grid, selected, onSelect, posi
         <span className={`dot ${agent.status}`} role="img" aria-label={STATUS_LABEL[agent.status]} /> {agent.name}
         {agent.person && <> · <PersonBadge person={agent.person} /></>}
       </Html>
+      {bubble && <Html position={[0, 2.45, 0]} center distanceFactor={5} className="bubble">{bubble}</Html>}
     </group>
   );
 }

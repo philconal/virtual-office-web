@@ -16,6 +16,12 @@
 .tag { white-space: nowrap; pointer-events: none; padding: 2px 8px; border-radius: 10px; font-size: 12px;
   background: rgba(20,20,22,0.7); color: #fff; }
 .tag.selected { outline: 2px solid #f2b544; }
+.bubble { width: max-content; max-width: 220px; pointer-events: none; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.35;
+  background: #f1efe9; color: #1c1d1f; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+.meeting-now { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: rgba(242,181,68,0.12); }
+.minutes { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
+.minutes .turn { white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
+.minutes .turn.owner { color: #9cc3ff; }
 .panel { top: 14px; right: 14px; bottom: 14px; width: 360px; display: flex; flex-direction: column; gap: 8px; }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; }
 .close { all: unset; cursor: pointer; font-size: 20px; padding: 0 4px; }
