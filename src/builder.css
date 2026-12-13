@@ -17,9 +17,13 @@
 .b-card h2 { margin: 0; font-size: 16px; }
 .b-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .b-row.end { justify-content: flex-end; }
+.b-row.bottom { align-items: flex-end; }
+.b-card .send { min-height: 40px; padding: 0 18px; }
+.b-hint { margin: 0; font-size: 13px; line-height: 1.5; }
+.b-consent { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .b-field { flex: 1 1 240px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #a8a39c; }
 .b-field.wide { flex-basis: 100%; }
-.b-field input:not([type]), .b-field input[type="number"], .b-field select, .b-field textarea { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #2f3035; background: #111214; color: #f2efea; font-size: 14px; }
+.b-field input:not([type]), .b-field input[type="number"], .b-field input[type="email"], .b-field select, .b-field textarea { min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #2f3035; background: #111214; color: #f2efea; font-size: 14px; }
 .b-field textarea { padding: 12px; line-height: 1.55; resize: vertical; }
 .b-field input[type="range"] { min-height: 40px; accent-color: #e0a458; }
 .b-color { width: 56px; height: 40px; padding: 0; border: 1px solid #2f3035; border-radius: 8px; background: #111214; }

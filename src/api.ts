@@ -1,4 +1,5 @@
 import type { Agent, Approval, OfficeEvent } from "./officeState";
+import type { Availability, ConsentState, PersonStatus } from "./people";
 import type { UsageReport } from "./usage";
 
 export const TOKEN_KEY = "vo.token";
@@ -105,11 +106,15 @@ export async function decideApproval(id: string, decision: "approve" | "reject",
   if (!r.ok) throw new Error(`Gửi quyết định thất bại (${r.status})`);
 }
 
-export type Connection = { id: string; kind: string; name: string; meta: { login?: string }; toolCount: number; createdAt: string };
+export type Connection = {
+  id: string; kind: string; name: string; meta: { login?: string; tenantId?: string; clientId?: string; fake?: boolean }; toolCount: number; createdAt: string;
+};
 
 export const getConnections = () => getJSON<Connection[]>("/api/connections");
 
-export async function createConnection(c: { name: string; token: string; kind?: "github" | "anthropic" }): Promise<Connection> {
+export async function createConnection(c: {
+  name: string; token: string; kind?: "github" | "anthropic" | "microsoft"; tenantId?: string; clientId?: string; fake?: boolean;
+}): Promise<Connection> {
   const r = await request("/api/connections", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -220,6 +225,42 @@ export async function acceptInvite(token: string, peek: InvitePeek, input: { dis
   localStorage.setItem(TOKEN_KEY, jwt);
   setWorkspace(workspaceId);
 }
+
+export type PersonLink = {
+  agentId: string; connectionId: string; email: string; displayName: string; consent: ConsentState; consentedAt: string | null; linkExpiresAt: string | null;
+};
+export type ConsentAction = "accept" | "pause" | "resume" | "revoke";
+export type ConsentPeek = {
+  workspaceName: string; agentName: string; personName: string; consent: ConsentState; reads: string[]; neverReads: string[]; actions: ConsentAction[];
+};
+
+export const getPeopleStatus = () => getJSON<PersonStatus[]>("/api/people/status");
+
+export async function getPersonLink(slug: string): Promise<PersonLink | null> {
+  const r = await request(`/api/agents/${slug}/person`);
+  if (r.status === 404) return null;
+  const out = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(out?.error ?? `Tải liên kết thất bại (${r.status})`);
+  return out;
+}
+export const linkPerson = (slug: string, connectionId: string, email: string) =>
+  call<{ consentUrl: string; link: PersonLink }>(`/api/agents/${slug}/person`, "POST", { connectionId, email }, "Liên kết thất bại");
+export const renewConsentLink = (slug: string) =>
+  call<{ consentUrl: string }>(`/api/agents/${slug}/person/consent-link`, "POST", undefined, "Tạo lại link thất bại");
+export const unlinkPerson = (slug: string) => call<null>(`/api/agents/${slug}/person`, "DELETE", undefined, "Gỡ liên kết thất bại");
+export const setFakeStatus = (slug: string, availability: Availability, busyUntil?: string) =>
+  call<null>(`/api/agents/${slug}/person/fake-status`, "PUT", { availability, busyUntil }, "Đặt trạng thái thất bại");
+
+// trang công khai: không gửi token phiên, người được mời không có tài khoản
+export async function peekConsent(token: string): Promise<ConsentPeek> {
+  const r = await fetch(`${API}/api/people/consent/${encodeURIComponent(token)}`);
+  const out = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(out?.error ?? `Tải trang đồng ý thất bại (${r.status})`);
+  return out;
+}
+// phải điều hướng cả trang (không fetch) vì backend chuyển sang đăng nhập Microsoft rồi quay lại
+export const consentStartUrl = (token: string, action: ConsentAction) =>
+  `${API}/api/people/consent/${encodeURIComponent(token)}/start?action=${action}`;
 
 export const getUsage = () => getJSON<UsageReport>("/api/usage");
 export const setBudget = (workspaceId: string, monthlyBudgetUsd: number) =>

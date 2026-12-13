@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { connectEvents, createConnection, decideApproval, eventsUrl, getAgents, login, sendTask, TOKEN_KEY, WORKSPACE_KEY } from "./api";
+import {
+  connectEvents, consentStartUrl, createConnection, decideApproval, eventsUrl, getAgents, getPeopleStatus, getPersonLink, linkPerson, login,
+  peekConsent, renewConsentLink, sendTask, setFakeStatus, TOKEN_KEY, unlinkPerson, WORKSPACE_KEY,
+} from "./api";
 
 let store: Map<string, string>;
 let logouts: number;
@@ -113,6 +116,68 @@ test("createConnection shows the server error for an invalid token", async () =>
   vi.stubGlobal("fetch", fetch);
   await expect(createConnection({ name: "gh", token: "ghp_bad" })).rejects.toThrow("Token GitHub không hợp lệ");
   expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ kind: "github", name: "gh", token: "ghp_bad" });
+});
+
+test("createConnection sends microsoft credentials and the demo flag as given", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = reply(201, { id: "c1" });
+  vi.stubGlobal("fetch", fetch);
+  await createConnection({ kind: "microsoft", name: "m365", token: "secret", tenantId: "tid", clientId: "cid" });
+  await createConnection({ kind: "microsoft", name: "demo", token: "-", fake: true });
+  expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ kind: "microsoft", name: "m365", token: "secret", tenantId: "tid", clientId: "cid" });
+  expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toEqual({ kind: "microsoft", name: "demo", token: "-", fake: true });
+});
+
+test("getPersonLink returns null when the agent has no person", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = reply(404, { error: "Chưa liên kết" });
+  vi.stubGlobal("fetch", fetch);
+  expect(await getPersonLink("sales")).toBeNull();
+  expect(fetch.mock.calls[0][0]).toBe("/api/agents/sales/person");
+});
+
+test("linkPerson posts connection and email and shows the server error", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = reply(409, { error: "Agent đã liên kết với một người" });
+  vi.stubGlobal("fetch", fetch);
+  await expect(linkPerson("sales", "c1", "lan@contoso.com")).rejects.toThrow("Agent đã liên kết với một người");
+  const [url, init] = fetch.mock.calls[0];
+  expect(url).toBe("/api/agents/sales/person");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(init?.body as string)).toEqual({ connectionId: "c1", email: "lan@contoso.com" });
+});
+
+test("person link actions hit the right endpoints", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  await unlinkPerson("sales");
+  await setFakeStatus("sales", "busy", "2026-12-13T08:00:00Z");
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+    ["/api/agents/sales/person", "DELETE"],
+    ["/api/agents/sales/person/fake-status", "PUT"],
+  ]);
+  expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toEqual({ availability: "busy", busyUntil: "2026-12-13T08:00:00Z" });
+  vi.stubGlobal("fetch", reply(200, { consentUrl: "/#/consent/x" }));
+  expect(await renewConsentLink("sales")).toEqual({ consentUrl: "/#/consent/x" });
+});
+
+test("getPeopleStatus loads the shared statuses", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = reply(200, []);
+  vi.stubGlobal("fetch", fetch);
+  expect(await getPeopleStatus()).toEqual([]);
+  expect(fetch.mock.calls[0][0]).toBe("/api/people/status");
+});
+
+test("peekConsent is public and shows the server error", async () => {
+  store.set(TOKEN_KEY, "t");
+  const fetch = reply(410, { error: "Link đã hết hạn" });
+  vi.stubGlobal("fetch", fetch);
+  await expect(peekConsent("a/b")).rejects.toThrow("Link đã hết hạn");
+  expect(fetch.mock.calls[0][0]).toBe("/api/people/consent/a%2Fb");
+  expect(fetch.mock.calls[0][1]).toBeUndefined();
+  expect(consentStartUrl("a/b", "revoke")).toBe("/api/people/consent/a%2Fb/start?action=revoke");
 });
 
 test("closed socket with expired token logs out instead of reconnecting", async () => {
