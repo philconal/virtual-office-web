@@ -52,6 +52,16 @@ textarea { resize: none; background: rgba(0,0,0,0.3); color: inherit; border: 1p
 .steps li.done { color: #a6a39b; }
 .steps li.done::after { content: " ✓"; color: #5ccf86; }
 .steps li.current { background: rgba(242,181,68,0.2); outline: 1px solid #f2b544; font-weight: 600; }
+.wf-step { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; }
+.wf-step.invalid { border-color: #ff8a7a; }
+.wf-step-head { display: flex; align-items: center; gap: 6px; }
+.wf-step-head .grow { flex: 1; }
+.wf-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wf-opts label, .wf-name { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #a6a39b; }
+.wf-opts .wide { grid-column: 1 / -1; }
+.wf-opts input, .wf-opts select, .wf-name input { color: #f1efe9; }
+.wf-opts .wf-flag { flex-direction: row; align-items: center; gap: 6px; }
+.wf-version summary { cursor: pointer; padding: 4px 0; }
 progress { width: 100%; accent-color: #f2b544; }
 progress.over { accent-color: #ff8a7a; }
 .banner { top: 14px; left: 50%; transform: translateX(-50%); max-width: 520px; color: #ff8a7a; }

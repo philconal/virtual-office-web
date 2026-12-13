@@ -11,6 +11,7 @@ import { PersonBadge } from "./PersonBadge";
 import { Members } from "./Members";
 import { Requirements } from "./Requirements";
 import { Teams } from "./Teams";
+import { Workflows } from "./Workflows";
 import { affectsUsage, budgetBar, type UsageReport } from "./usage";
 import { boxesFromLayout, type Box } from "./collision";
 import { buildGrid, type Grid } from "./navgrid";
@@ -180,7 +181,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const onMove = useMemo(() => (p: Pose) => { rotY.current = p.rotY; sendPose(p); }, [sendPose]);
   const [online, setOnline] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements">("office");
+  const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements" | "workflows">("office");
   const [requirementTick, setRequirementTick] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<OfficeEvent[]>([]);
@@ -250,6 +251,14 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
       </div>
     );
 
+  // Quy trình chỉ owner (backend trả 403 cho member): member không có nút, nên cũng không tới được view này.
+  if (view === "workflows" && owner)
+    return (
+      <div className="app">
+        <Workflows onClose={() => setView("office")} />
+      </div>
+    );
+
   if (view === "requirements")
     return (
       <div className="app">
@@ -295,6 +304,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         {owner && <button className="send" onClick={() => setView("members")}>Thành viên</button>}
         <button className="send" onClick={() => setView("teams")}>Nhóm</button>
         <button className="send" onClick={() => setView("requirements")}>Yêu cầu</button>
+        {owner && <button className="send" onClick={() => setView("workflows")}>Quy trình</button>}
         {usage && <Costs usage={usage} workspaceId={me.workspace.id} owner={owner} onSaved={loadUsage} />}
         {owner && <Connections />}
         <div className="muted hint">WASD: đi · chuột: xoay · cuộn: zoom · click agent: giao việc</div>
