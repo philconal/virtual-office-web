@@ -282,8 +282,20 @@ export type HistoryEntry = { at: string; event: string; stepIndex?: number; step
 export type Requirement = {
   id: string; teamId: string; teamName: string; title: string; body: string; status: RequirementStatus; stepIndex: number;
   workflowVersionId: string; steps: WorkflowStep[]; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string; finishedAt: string | null;
-  plan: Record<string, unknown> | null; rejections: number;
+  plan: Record<string, unknown> | null; rejections: number; report: RequirementReport | null; person: RequirementPerson | null;
 };
+// Báo cáo cuối của leader khi yêu cầu kết thúc (FR-3.4); unfinished là các câu leader tự viết về phần chưa xong.
+export type RequirementReport = { summary: string; parts: { title: string; agent: string | null; status: string; result: string | null }[]; unfinished: string[] };
+// Người thật mà yêu cầu đang cần; gate.asked = đã hỏi owner chờ hay làm không có họ.
+export type RequirementPerson = {
+  agent: string; name: string; availability: Availability; busyUntil: string | null; gate: { asked?: boolean; [k: string]: unknown } | null;
+};
+export type PartStatus = "running" | "waiting_person" | "done" | "failed" | "cancelled" | "dropped";
+export type Part = {
+  id: string; title: string; details: string; agent: string | null; status: PartStatus; result: string | null; dueAt: string | null;
+  createdAt: string; finishedAt: string | null;
+};
+export type PersonDecision = "WAIT" | "WITHOUT" | "SUBSTITUTE";
 
 export const getTeams = () => getJSON<Team[]>("/api/teams");
 export const createTeam = (input: TeamInput) => call<Team>("/api/teams", "POST", input, "Tạo nhóm thất bại");
@@ -300,6 +312,9 @@ export const createRequirement = (input: { teamId: string; title: string; body: 
   call<Requirement>("/api/requirements", "POST", input, "Giao yêu cầu thất bại");
 export const cancelRequirement = (id: string) =>
   call<Requirement>(`/api/requirements/${id}/cancel`, "POST", undefined, "Huỷ yêu cầu thất bại", { 409: "Yêu cầu đã kết thúc" });
+export const getRequirementParts = (id: string) => getJSON<Part[]>(`/api/requirements/${id}/parts`);
+export const decidePerson = (id: string, decision: PersonDecision, agent?: string) =>
+  call<unknown>(`/api/requirements/${id}/person/decision`, "POST", { decision, agent }, "Gửi quyết định thất bại");
 
 // Hội thoại owner ↔ leader và duyệt plan (VIRT-63). direction "in" = owner nói, "out" = leader nói.
 export type RequirementMessage = {

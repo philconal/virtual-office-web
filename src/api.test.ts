@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  answerRequirement, connectEvents, consentStartUrl, createConnection, createTelegramLinkCode, decideApproval, decidePlan, eventsUrl, getAgents,
-  getDigest, getPeopleStatus, getPersonLink, getRequirementAlerts, linkPerson, login, NO_TELEGRAM_BOT, peekConsent, renewConsentLink, sendTask,
+  answerRequirement, connectEvents, consentStartUrl, createConnection, createTelegramLinkCode, decideApproval, decidePerson, decidePlan, eventsUrl, getAgents,
+  getDigest, getPeopleStatus, getPersonLink, getRequirementAlerts, getRequirementParts, linkPerson, login, NO_TELEGRAM_BOT, peekConsent, renewConsentLink, sendTask,
   setDigest, setFakeStatus, TOKEN_KEY,
   unlinkPerson, WORKSPACE_KEY,
 } from "./api";
@@ -283,6 +283,23 @@ test("plan decision and owner answer post the backend field names, and a 409 sho
   expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ decision: "COMMENT", text: "thêm test" });
   vi.stubGlobal("fetch", reply(409, { error: "Yêu cầu không chờ câu trả lời" }));
   await expect(answerRequirement("r1", "ok")).rejects.toThrow("Yêu cầu không chờ câu trả lời");
+});
+
+test("parts load from the requirement, person decision posts decision and agent, and 400/409 show the backend text", async () => {
+  const fetch = reply(200, []);
+  vi.stubGlobal("fetch", fetch);
+  await getRequirementParts("r1");
+  await decidePerson("r1", "SUBSTITUTE", "dev");
+  await decidePerson("r1", "WAIT");
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+    ["/api/requirements/r1/parts", "GET"], ["/api/requirements/r1/person/decision", "POST"], ["/api/requirements/r1/person/decision", "POST"],
+  ]);
+  expect(JSON.parse(fetch.mock.calls[1][1]?.body as string)).toEqual({ decision: "SUBSTITUTE", agent: "dev" });
+  expect(JSON.parse(fetch.mock.calls[2][1]?.body as string)).toEqual({ decision: "WAIT" });
+  vi.stubGlobal("fetch", reply(400, { error: "agent không thuộc nhóm" }));
+  await expect(decidePerson("r1", "SUBSTITUTE", "ghost")).rejects.toThrow("agent không thuộc nhóm");
+  vi.stubGlobal("fetch", reply(409, { error: "Yêu cầu không chờ quyết định về người thật" }));
+  await expect(decidePerson("r1", "WITHOUT")).rejects.toThrow("Yêu cầu không chờ quyết định về người thật");
 });
 
 test("tracker alerts and digest hit the backend paths, and a 400 on the digest shows the backend text", async () => {

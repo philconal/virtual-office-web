@@ -323,7 +323,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   if (view === "requirements")
     return (
       <div className="app">
-        <Requirements key={linkedRequirement ?? ""} tick={requirementTick} owner={owner} openFirst={linkedRequirement}
+        <Requirements key={linkedRequirement ?? ""} tick={requirementTick} owner={owner} agents={agents} openFirst={linkedRequirement}
           onClose={() => { setLinkedRequirement(null); setView("office"); }} />
       </div>
     );
