@@ -16,7 +16,19 @@ export function timelineText(e: OfficeEvent, name: string): string | null {
     case "APPROVAL_REQUESTED": return line("⏸", `chờ duyệt ${p.tool}`);
     case "APPROVAL_DECIDED": return String(p.decision).startsWith("approve") ? line("✔", "đã duyệt") : line("✖", "đã từ chối");
     case "AGENT_CREATED": return line("✨", "agent mới");
+    // name ở hai dòng dưới là leader của nhóm (backend gắn slug leader vào sự kiện yêu cầu)
+    case "REQUIREMENT_CREATED": return line("📋", `yêu cầu mới: ${clip(p.title)}`);
+    case "REQUIREMENT_STEP_CHANGED": return requirementLine(p, line);
     default: return null;
+  }
+}
+
+function requirementLine(p: Record<string, any>, line: (icon: string, detail: string) => string): string {
+  switch (p.status) {
+    case "done": return line("🏁", "yêu cầu hoàn thành");
+    case "cancelled": return line("⛔", "yêu cầu đã huỷ");
+    case "blocked": return line("🚧", `yêu cầu bị chặn: ${clip(p.reason)}`);
+    default: return line("➡", `yêu cầu sang bước ${Number(p.stepIndex) + 1}`);
   }
 }
 
