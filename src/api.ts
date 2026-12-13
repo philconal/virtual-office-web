@@ -280,6 +280,7 @@ export type HistoryEntry = { at: string; event: string; stepIndex?: number; step
 export type Requirement = {
   id: string; teamId: string; teamName: string; title: string; body: string; status: RequirementStatus; stepIndex: number;
   workflowVersionId: string; steps: WorkflowStep[]; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string; finishedAt: string | null;
+  plan: Record<string, unknown> | null; rejections: number;
 };
 
 export const getTeams = () => getJSON<Team[]>("/api/teams");
@@ -297,3 +298,22 @@ export const createRequirement = (input: { teamId: string; title: string; body: 
   call<Requirement>("/api/requirements", "POST", input, "Giao yêu cầu thất bại");
 export const cancelRequirement = (id: string) =>
   call<Requirement>(`/api/requirements/${id}/cancel`, "POST", undefined, "Huỷ yêu cầu thất bại", { 409: "Yêu cầu đã kết thúc" });
+
+// Hội thoại owner ↔ leader và duyệt plan (VIRT-63). direction "in" = owner nói, "out" = leader nói.
+export type RequirementMessage = {
+  id: string; direction: "in" | "out"; kind: string; text: string; authorUserId: string | null; author: string | null; createdAt: string;
+};
+export type PlanDecision = "APPROVE" | "REJECT" | "COMMENT" | "RESTART" | "REVISE" | "CANCEL";
+export const getRequirementMessages = (id: string) => getJSON<RequirementMessage[]>(`/api/requirements/${id}/messages`);
+export const answerRequirement = (id: string, text: string) =>
+  call<RequirementMessage[]>(`/api/requirements/${id}/messages`, "POST", { text }, "Gửi trả lời thất bại");
+export const decidePlan = (id: string, decision: PlanDecision, text?: string) =>
+  call<Requirement>(`/api/requirements/${id}/plan/decision`, "POST", { decision, text }, "Gửi quyết định thất bại");
+
+export type TelegramLinkStatus = { linked: boolean; linkedAt: string | null; botUsername: string | null };
+export type TelegramLinkCode = { code: string; expiresAt: string; botUsername: string };
+export const NO_TELEGRAM_BOT = "Workspace chưa có bot Telegram: owner cần thêm kết nối Telegram trước.";
+export const getTelegramLink = () => getJSON<TelegramLinkStatus>("/api/telegram/link");
+export const createTelegramLinkCode = () =>
+  call<TelegramLinkCode>("/api/telegram/link-code", "POST", undefined, "Tạo mã liên kết thất bại", { 409: NO_TELEGRAM_BOT });
+export const unlinkTelegram = () => call<null>("/api/telegram/link", "DELETE", undefined, "Huỷ liên kết thất bại");

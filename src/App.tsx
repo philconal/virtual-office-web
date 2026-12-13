@@ -10,6 +10,8 @@ import { consentToken, microsoftLabel, withPeople, type PersonStatus } from "./p
 import { PersonBadge } from "./PersonBadge";
 import { Members } from "./Members";
 import { Requirements } from "./Requirements";
+import { requirementLink } from "./requirementOwner";
+import { TelegramLink } from "./TelegramLink";
 import { Teams } from "./Teams";
 import { Workflows } from "./Workflows";
 import { affectsUsage, budgetBar, type UsageReport } from "./usage";
@@ -183,6 +185,20 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements" | "workflows">("office");
   const [requirementTick, setRequirementTick] = useState(0);
+  const [linkedRequirement, setLinkedRequirement] = useState<string | null>(null);
+  // Link "Xem đầy đủ" trong tin plan Telegram (#/requirements/<id>): mở thẳng yêu cầu đó, rồi xoá hash để đóng/mở lại trang không nhảy về nó.
+  useEffect(() => {
+    const open = () => {
+      const id = requirementLink(location.hash);
+      if (!id) return;
+      history.replaceState(null, "", location.pathname + location.search);
+      setLinkedRequirement(id);
+      setView("requirements");
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<OfficeEvent[]>([]);
   const [usage, setUsage] = useState<UsageReport | null>(null);
@@ -203,7 +219,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         }
         if (e.type === "USER_PRESENCE" || e.type === "USER_LEFT") return;
         if (affectsUsage(e.type)) loadUsage();
-        if (e.type.startsWith("REQUIREMENT_")) setRequirementTick((t) => t + 1);
+        if (e.type.startsWith("REQUIREMENT_") || e.type.startsWith("PLAN_")) setRequirementTick((t) => t + 1);
         dispatch({ kind: "event", e });
         setFeed((f) => mergeFeed(f, [e]));
       },
@@ -262,7 +278,8 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   if (view === "requirements")
     return (
       <div className="app">
-        <Requirements tick={requirementTick} onClose={() => setView("office")} />
+        <Requirements key={linkedRequirement ?? ""} tick={requirementTick} owner={owner} openFirst={linkedRequirement}
+          onClose={() => { setLinkedRequirement(null); setView("office"); }} />
       </div>
     );
 
@@ -307,6 +324,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         {owner && <button className="send" onClick={() => setView("workflows")}>Quy trình</button>}
         {usage && <Costs usage={usage} workspaceId={me.workspace.id} owner={owner} onSaved={loadUsage} />}
         {owner && <Connections />}
+        {owner && <TelegramLink />}
         <div className="muted hint">WASD: đi · chuột: xoay · cuộn: zoom · click agent: giao việc</div>
       </div>
 

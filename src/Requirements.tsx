@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { cancelRequirement, createRequirement, getRequirement, getRequirements, getTeams, type Requirement, type Team } from "./api";
 import { blockedReason, currentStepLabel, finished, historyLine, REQUIREMENT_STATUS_LABEL, stepState } from "./requirementState";
+import { Conversation } from "./Conversation";
+import { PlanView } from "./PlanView";
 
 const when = (ts: string) => new Date(ts).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
@@ -8,10 +10,10 @@ const when = (ts: string) => new Date(ts).toLocaleString("vi-VN", { hour: "2-dig
  * Yêu cầu (FR-3.1, FR-3.4 phần bước/lịch sử). tick tăng mỗi khi có sự kiện REQUIREMENT_* trên WebSocket: tải lại
  * danh sách và trang đang mở thay vì tự áp payload, vì sự kiện không mang đủ bước/lịch sử.
  */
-export function Requirements({ tick, onClose }: { tick: number; onClose: () => void }) {
+export function Requirements({ tick, owner, openFirst = null, onClose }: { tick: number; owner: boolean; openFirst?: string | null; onClose: () => void }) {
   const [list, setList] = useState<Requirement[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(openFirst);
   const [detail, setDetail] = useState<Requirement | null>(null);
   const [error, setError] = useState("");
   const [teamId, setTeamId] = useState("");
@@ -75,6 +77,8 @@ export function Requirements({ tick, onClose }: { tick: number; onClose: () => v
           </div>
           {reason !== null && <div className="blocked" role="alert">Bị chặn: {reason || "không rõ lý do"}</div>}
           <div className="req-body">{detail.body}</div>
+          <PlanView requirement={detail} owner={owner} onChanged={setDetail} />
+          <Conversation requirement={detail} owner={owner} tick={tick} onChanged={setDetail} />
           <div className="section">Các bước</div>
           <ol className="steps">
             {detail.steps.map((s, i) => (
