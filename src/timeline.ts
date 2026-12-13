@@ -19,9 +19,32 @@ export function timelineText(e: OfficeEvent, name: string): string | null {
     // name ở hai dòng dưới là leader của nhóm (backend gắn slug leader vào sự kiện yêu cầu)
     case "REQUIREMENT_CREATED": return line("📋", `yêu cầu mới: ${clip(p.title)}`);
     case "REQUIREMENT_STEP_CHANGED": return requirementLine(p, line);
+    case "PLAN_SUBMITTED": return line("📝", `gửi plan chờ duyệt${Number(p.attempt) > 1 ? ` (lần ${p.attempt})` : ""}: ${clip(p.summary)}`);
+    case "PLAN_DECIDED":
+      return line("🗳", `${PLAN_DECISION[p.decision] ?? `owner quyết plan: ${p.decision}`}${p.via === "telegram" ? " (qua Telegram)" : ""}`);
+    case "REPORT_SENT": return line("📨", `gửi báo cáo: ${clip(p.summary)}`);
+    case "TRACKER_ALERT": return line("⚠", `${clip(p.label)}: ${clip(p.detail)}`);
+    // name ở hai dòng dưới là agent nhận phần việc
+    case "PART_ASSIGNED": return line("📌", `${partAssigned(p)}: ${clip(p.title)}`);
+    case "PART_FINISHED": {
+      const [icon, what] = PART_FINISHED[p.status] ?? ["🏁", `phần việc kết thúc (${p.status})`];
+      return line(icon, `${what}: ${clip(p.title)}`);
+    }
     default: return null;
   }
 }
+
+const PLAN_DECISION: Record<string, string> = {
+  approve: "owner duyệt plan", reject: "owner từ chối plan", comment: "owner góp ý plan",
+  restart: "owner cho làm lại từ cuộc họp", revise: "owner sửa yêu cầu", cancel: "owner huỷ yêu cầu",
+};
+
+const PART_FINISHED: Record<string, [icon: string, detail: string]> = {
+  done: ["✅", "xong phần việc"], failed: ["⚠️", "phần việc lỗi"], cancelled: ["⛔", "phần việc bị huỷ"],
+};
+const partAssigned = (p: Record<string, any>) =>
+  p.reassigned ? "được giao lại phần việc" : p.personReady ? "người thật đã sẵn sàng, bắt đầu phần việc"
+  : p.waitingPerson ? "nhận phần việc (chờ người thật)" : "nhận phần việc";
 
 function requirementLine(p: Record<string, any>, line: (icon: string, detail: string) => string): string {
   switch (p.status) {

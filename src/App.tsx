@@ -19,7 +19,9 @@ import { boxesFromLayout, type Box } from "./collision";
 import { buildGrid, type Grid } from "./navgrid";
 import { AgentPanel } from "./AgentPanel";
 import { Builder } from "./Builder";
-import { reduce, seatFor, STATUS_LABEL, withApprovals, type Agent, type Approval, type OfficeEvent, type Seat, type State } from "./officeState";
+import { reduce, seatFor, standFor, STATUS_LABEL, TRACKER, withApprovals, type Agent, type Approval, type OfficeEvent, type Seat, type State } from "./officeState";
+import { DigestSettings } from "./Digest";
+import { TrackerAsk } from "./TrackerAsk";
 import { boundsOf } from "./minimap";
 import { Minimap } from "./MinimapView";
 import { AgentAvatar, KitBoundary, KitItems, Office, Player, type Layout, type Positions, type WalkTo } from "./Scene";
@@ -219,7 +221,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         }
         if (e.type === "USER_PRESENCE" || e.type === "USER_LEFT") return;
         if (affectsUsage(e.type)) loadUsage();
-        if (e.type.startsWith("REQUIREMENT_") || e.type.startsWith("PLAN_")) setRequirementTick((t) => t + 1);
+        if (e.type.startsWith("REQUIREMENT_") || e.type.startsWith("PLAN_") || e.type.startsWith("PART_") || e.type === "TRACKER_ALERT" || e.type === "REPORT_SENT") setRequirementTick((t) => t + 1);
         dispatch({ kind: "event", e });
         setFeed((f) => mergeFeed(f, [e]));
       },
@@ -240,9 +242,11 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const current = selected && state ? state.agents[selected] : null;
   const taken = new Set<string>();
   const seatOf: Record<string, Seat | undefined> = {};
+  const standOf: Record<string, [number, number]> = {};
   for (const a of [...agents].sort((x, y) => x.id.localeCompare(y.id))) {
     const seat = kit ? seatFor(a, a.status, kit.layout.seats, taken) : undefined;
     if (seat) taken.add(seat.id);
+    else if (kit) standOf[a.id] = standFor(Object.keys(standOf).length, kit.layout.zones.reception);
     seatOf[a.id] = seat;
   }
 
@@ -294,7 +298,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
                 <Player boxes={kit.boxes} grid={kit.grid} spawn={kit.spawn} positions={positions} walkRef={walkRef} onMove={onMove} />
                 <OtherUsers feed={presence} />
                 {agents.map((a) => (
-                  <AgentAvatar key={a.id} agent={a} seat={seatOf[a.id]} stand={kit.spawn} grid={kit.grid}
+                  <AgentAvatar key={a.id} agent={a} seat={seatOf[a.id]} stand={standOf[a.id] ?? kit.spawn} grid={kit.grid}
                     selected={a.id === selected} onSelect={setSelected} positions={positions} />
                 ))}
               </KitItems.Provider>
@@ -322,7 +326,9 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         <button className="send" onClick={() => setView("teams")}>Nhóm</button>
         <button className="send" onClick={() => setView("requirements")}>Yêu cầu</button>
         {owner && <button className="send" onClick={() => setView("workflows")}>Quy trình</button>}
+        {state?.agents[TRACKER] && <TrackerAsk onAsked={() => setSelected(TRACKER)} />}
         {usage && <Costs usage={usage} workspaceId={me.workspace.id} owner={owner} onSaved={loadUsage} />}
+        {owner && <DigestSettings workspaceId={me.workspace.id} />}
         {owner && <Connections />}
         {owner && <TelegramLink />}
         <div className="muted hint">WASD: đi · chuột: xoay · cuộn: zoom · click agent: giao việc</div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initState, reduce, seatFor, withApprovals, type Agent, type OfficeEvent } from "./officeState";
+import { initState, reduce, seatFor, standFor, withApprovals, type Agent, type OfficeEvent } from "./officeState";
 
 const agents: Agent[] = [
   { id: "assistant", name: "Conal Assistant", role: "lead", avatar: "robot", status: "idle", deskSeat: "workspace-1", avatarColor: "#8fa8c8" },
@@ -138,5 +138,19 @@ describe("seatFor", () => {
   it("agent without desk stands in reception", () => {
     expect(seatFor(agent("x", null), "idle", seats, new Set())).toBeUndefined();
     expect(seatFor(agent("x", null), "working", seats, new Set())).toBeUndefined();
+  });
+
+  it("seatless agents line up in reception, off the player's spawn at its centre, inside the zone", () => {
+    const reception = { x: [-0.6, 7.0], z: [-2.5, 3.2] };
+    const spots = [0, 1, 2, 3, 4, 9].map((i) => standFor(i, reception));
+    expect(spots[0][0]).toBeCloseTo(4.2);
+    expect(spots[0][1]).toBeCloseTo(-0.85);
+    expect(new Set(spots.map((p) => p.join())).size).toBe(spots.length);
+    for (const [x, z] of spots) {
+      expect(x).toBeGreaterThanOrEqual(-0.6);
+      expect(x).toBeLessThanOrEqual(7.0);
+      expect(z).toBeGreaterThanOrEqual(-2.5);
+      expect(Math.hypot(x - 3.2, z - 0.35)).toBeGreaterThan(1);
+    }
   });
 });
