@@ -3,12 +3,37 @@ import type { OfficeEvent } from "./officeState";
 const FEED_MAX = 50;
 const clip = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").slice(0, 60);
 
+// Task điều phối của workflow yêu cầu (clarify, plan, split, review, report, họp, quyết định cảnh báo) trả kết quả
+// là chuỗi JSON; in nguyên văn thì timeline hiện "{"summary…" nên rút ra một dòng người đọc được.
+export function agentText(s: unknown): string {
+  const raw = String(s ?? "");
+  if (!raw.trim().startsWith("{")) return clip(raw);
+  let o: Record<string, any>;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return clip(raw);
+  }
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : "");
+  if (str(o.text)) return clip(o.text);
+  if (str(o.summary)) return clip(o.summary);
+  if (Array.isArray(o.questions)) {
+    // câu hỏi có thể là chuỗi hoặc object tuỳ phiên bản prompt
+    const qs = o.questions.map((q: any) => str(q) || str(q?.question) || str(q?.text)).filter(Boolean);
+    if (qs.length) return clip(`hỏi: ${qs.join("; ")}`);
+  }
+  if (str(o.action)) return clip(str(o.reason) ? `${o.action}: ${o.reason}` : o.action);
+  if (typeof o.passed === "boolean") return o.passed ? "QA: đạt" : "QA: chưa đạt";
+  if (Array.isArray(o.parts)) return `chia ${o.parts.length} phần việc`;
+  return "xong việc điều phối";
+}
+
 export function timelineText(e: OfficeEvent, name: string): string | null {
   const p = e.payload;
   const line = (icon: string, detail: string) => `${icon} ${[name, detail].filter(Boolean).join(" · ")}`;
   switch (e.type) {
     case "TASK_STARTED": return line("▶", clip(p.input));
-    case "AGENT_MESSAGE": return line("💬", clip(p.text));
+    case "AGENT_MESSAGE": return line("💬", agentText(p.text));
     case "AGENT_TOOL_STARTED": return line("🔧", p.tool);
     case "TASK_COMPLETED": return line("✅", "hoàn thành");
     case "TASK_FAILED": return line("⚠️", "lỗi");

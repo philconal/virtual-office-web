@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { OfficeEvent } from "./officeState";
-import { mergeFeed, timelineText } from "./timeline";
+import { agentText, mergeFeed, timelineText } from "./timeline";
 
 const ev = (type: string, payload: object, eventId = "1"): OfficeEvent =>
   ({ eventId, type, agentId: "lead", taskId: null, ts: "2026-12-13T00:00:00Z", payload });
@@ -31,6 +31,28 @@ test("plan submitted / decided and report sent", () => {
   expect(text("PLAN_DECIDED", { decision: "comment", via: "telegram" })).toBe("🗳 Lan · owner góp ý plan (qua Telegram)");
   expect(text("PLAN_DECIDED", { decision: "later", via: "web" })).toBe("🗳 Lan · owner quyết plan: later");
   expect(text("REPORT_SENT", { requirementId: "r1", summary: "Đã xong trang đăng nhập" })).toBe("📨 Lan · gửi báo cáo: Đã xong trang đăng nhập");
+});
+
+test("coordination JSON results become a short line instead of raw JSON", () => {
+  const plan = JSON.stringify({ summary: "Chia 3 phần: API, UI, test", parts: [{}, {}, {}] });
+  expect(text("AGENT_MESSAGE", { text: plan }, "Conal Assistant")).toBe("💬 Conal Assistant · Chia 3 phần: API, UI, test");
+  const clarify = JSON.stringify({ questions: ["Đăng nhập bằng Google?", "Cần quên mật khẩu?"] });
+  expect(text("AGENT_MESSAGE", { text: clarify })).toBe("💬 Lan · hỏi: Đăng nhập bằng Google?; Cần quên mật khẩu?");
+});
+
+test("other JSON shapes: text, alert decision, review, split, fallback", () => {
+  expect(agentText(JSON.stringify({ text: "Tôi đồng ý", summary: "x" }))).toBe("Tôi đồng ý");
+  expect(agentText(JSON.stringify({ action: "reassign", reason: "QA nghỉ ốm" }))).toBe("reassign: QA nghỉ ốm");
+  expect(agentText(JSON.stringify({ passed: true }))).toBe("QA: đạt");
+  expect(agentText(JSON.stringify({ passed: false, issues: [] }))).toBe("QA: chưa đạt");
+  expect(agentText(JSON.stringify({ parts: [{}, {}] }))).toBe("chia 2 phần việc");
+  expect(agentText(JSON.stringify({ done: true }))).toBe("xong việc điều phối");
+});
+
+test("plain text and invalid JSON-looking text stay unchanged", () => {
+  expect(text("AGENT_MESSAGE", { text: "Đã sửa xong lỗi đăng nhập" })).toBe("💬 Lan · Đã sửa xong lỗi đăng nhập");
+  expect(text("AGENT_MESSAGE", { text: '{"summary": "thiếu ngoặc' })).toBe('💬 Lan · {"summary": "thiếu ngoặc');
+  expect(agentText("[1, 2]")).toBe("[1, 2]");
 });
 
 test("the new events stay in the feed", () => {
