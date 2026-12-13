@@ -193,7 +193,8 @@ export const getMe = () => getJSON<Me>("/api/me");
 async function call<T>(url: string, method: string, body: unknown, failed: string, map: Record<number, string> = {}): Promise<T> {
   const r = await request(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const out = r.status === 204 ? null : await r.json().catch(() => null);
-  if (!r.ok) throw new Error(map[r.status] ?? out?.error ?? `${failed} (${r.status})`);
+  // body đi kèm lỗi để trang cần thêm trường (vd stepIndex của lỗi quy trình) đọc được, không chỉ câu báo.
+  if (!r.ok) throw Object.assign(new Error(map[r.status] ?? out?.error ?? `${failed} (${r.status})`), { body: out });
   return out;
 }
 
@@ -270,13 +271,15 @@ export const setBudget = (workspaceId: string, monthlyBudgetUsd: number) =>
 export type TeamInput = { name: string; leader: string; members: string[]; workflowId: string };
 export type Team = TeamInput & { id: string; archivedAt: string | null };
 export type WorkflowStep = { id: string; type: string; label: string; options: Record<string, unknown> };
-export type Workflow = { id: string; name: string; version: number; steps: WorkflowStep[] };
+export type Workflow = { id: string; name: string; versionId: string; version: number; steps: WorkflowStep[] };
+export type WorkflowVersion = { id: string; version: number; steps: WorkflowStep[]; createdBy: string | null; createdAt: string };
+export type WorkflowInput = { name: string; steps: WorkflowStep[] };
 export type RequirementStatus = "active" | "waiting_owner" | "waiting_person" | "blocked" | "done" | "cancelled";
 // Một dòng lịch sử bước, cũ trước; event: created | step_started | step_completed | blocked | done | cancelled (backend có thể thêm loại).
 export type HistoryEntry = { at: string; event: string; stepIndex?: number; stepId?: string; reason?: string; [k: string]: unknown };
 export type Requirement = {
   id: string; teamId: string; teamName: string; title: string; body: string; status: RequirementStatus; stepIndex: number;
-  steps: WorkflowStep[]; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string; finishedAt: string | null;
+  workflowVersionId: string; steps: WorkflowStep[]; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string; finishedAt: string | null;
 };
 
 export const getTeams = () => getJSON<Team[]>("/api/teams");
@@ -284,6 +287,10 @@ export const createTeam = (input: TeamInput) => call<Team>("/api/teams", "POST",
 export const updateTeam = (id: string, input: TeamInput) => call<Team>(`/api/teams/${id}`, "PUT", input, "Lưu nhóm thất bại");
 export const archiveTeam = (id: string) => call<null>(`/api/teams/${id}`, "DELETE", undefined, "Lưu trữ nhóm thất bại");
 export const getWorkflows = () => getJSON<Workflow[]>("/api/workflows");
+export const getWorkflowVersions = (id: string) => getJSON<WorkflowVersion[]>(`/api/workflows/${id}/versions`);
+export const createWorkflow = (input: WorkflowInput) => call<Workflow>("/api/workflows", "POST", input, "Tạo quy trình thất bại");
+export const updateWorkflow = (id: string, input: WorkflowInput) => call<Workflow>(`/api/workflows/${id}`, "PUT", input, "Lưu quy trình thất bại");
+export const archiveWorkflow = (id: string) => call<null>(`/api/workflows/${id}`, "DELETE", undefined, "Lưu trữ quy trình thất bại");
 export const getRequirements = () => getJSON<Requirement[]>("/api/requirements");
 export const getRequirement = (id: string) => getJSON<Requirement>(`/api/requirements/${id}`);
 export const createRequirement = (input: { teamId: string; title: string; body: string }) =>
