@@ -48,8 +48,13 @@ textarea { resize: none; background: rgba(0,0,0,0.3); color: inherit; border: 1p
 .req-row:hover { background: rgba(255,255,255,0.06); }
 .req-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req-status { flex: none; white-space: nowrap; line-height: 1.4; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: rgba(255,255,255,0.1); }
-.req-status.active { background: rgba(242,181,68,0.25); }
-.req-status.blocked { background: rgba(255,107,91,0.25); }
+.req-status.active, .req-status.running { background: rgba(242,181,68,0.25); }
+.req-status.blocked, .req-status.failed { background: rgba(255,107,91,0.25); }
+.req-status.waiting_person { background: rgba(111,168,255,0.25); }
+.parts { width: 100%; border-collapse: collapse; }
+.parts th, .parts td { text-align: left; vertical-align: top; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); word-break: break-word; }
+.parts th { color: #a6a39b; font-weight: normal; }
+.parts summary, .minutes summary { cursor: pointer; }
 .req-status.done { background: rgba(92,207,134,0.25); }
 .req-body { white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: rgba(0,0,0,0.3); }
 .blocked { padding: 9px; border-radius: 8px; background: rgba(255,107,91,0.15); color: #ffb3a8; }
