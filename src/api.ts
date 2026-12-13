@@ -265,3 +265,28 @@ export const consentStartUrl = (token: string, action: ConsentAction) =>
 export const getUsage = () => getJSON<UsageReport>("/api/usage");
 export const setBudget = (workspaceId: string, monthlyBudgetUsd: number) =>
   call<{ monthlyBudgetUsd: number }>(`/api/workspaces/${workspaceId}`, "PATCH", { monthlyBudgetUsd }, "Lưu hạn mức thất bại");
+
+// Nhóm và yêu cầu (VIRT-59). Agent ghi bằng slug như mọi API agent khác.
+export type TeamInput = { name: string; leader: string; members: string[]; workflowId: string };
+export type Team = TeamInput & { id: string; archivedAt: string | null };
+export type WorkflowStep = { id: string; type: string; label: string; options: Record<string, unknown> };
+export type Workflow = { id: string; name: string; version: number; steps: WorkflowStep[] };
+export type RequirementStatus = "active" | "waiting_owner" | "waiting_person" | "blocked" | "done" | "cancelled";
+// Một dòng lịch sử bước, cũ trước; event: created | step_started | step_completed | blocked | done | cancelled (backend có thể thêm loại).
+export type HistoryEntry = { at: string; event: string; stepIndex?: number; stepId?: string; reason?: string; [k: string]: unknown };
+export type Requirement = {
+  id: string; teamId: string; teamName: string; title: string; body: string; status: RequirementStatus; stepIndex: number;
+  steps: WorkflowStep[]; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string; finishedAt: string | null;
+};
+
+export const getTeams = () => getJSON<Team[]>("/api/teams");
+export const createTeam = (input: TeamInput) => call<Team>("/api/teams", "POST", input, "Tạo nhóm thất bại");
+export const updateTeam = (id: string, input: TeamInput) => call<Team>(`/api/teams/${id}`, "PUT", input, "Lưu nhóm thất bại");
+export const archiveTeam = (id: string) => call<null>(`/api/teams/${id}`, "DELETE", undefined, "Lưu trữ nhóm thất bại");
+export const getWorkflows = () => getJSON<Workflow[]>("/api/workflows");
+export const getRequirements = () => getJSON<Requirement[]>("/api/requirements");
+export const getRequirement = (id: string) => getJSON<Requirement>(`/api/requirements/${id}`);
+export const createRequirement = (input: { teamId: string; title: string; body: string }) =>
+  call<Requirement>("/api/requirements", "POST", input, "Giao yêu cầu thất bại");
+export const cancelRequirement = (id: string) =>
+  call<Requirement>(`/api/requirements/${id}/cancel`, "POST", undefined, "Huỷ yêu cầu thất bại", { 409: "Yêu cầu đã kết thúc" });

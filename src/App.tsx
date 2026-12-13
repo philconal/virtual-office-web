@@ -9,6 +9,8 @@ import { Invite } from "./Invite";
 import { consentToken, microsoftLabel, withPeople, type PersonStatus } from "./people";
 import { PersonBadge } from "./PersonBadge";
 import { Members } from "./Members";
+import { Requirements } from "./Requirements";
+import { Teams } from "./Teams";
 import { affectsUsage, budgetBar, type UsageReport } from "./usage";
 import { boxesFromLayout, type Box } from "./collision";
 import { buildGrid, type Grid } from "./navgrid";
@@ -178,7 +180,8 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const onMove = useMemo(() => (p: Pose) => { rotY.current = p.rotY; sendPose(p); }, [sendPose]);
   const [online, setOnline] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"office" | "builder" | "members">("office");
+  const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements">("office");
+  const [requirementTick, setRequirementTick] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [feed, setFeed] = useState<OfficeEvent[]>([]);
   const [usage, setUsage] = useState<UsageReport | null>(null);
@@ -199,6 +202,7 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         }
         if (e.type === "USER_PRESENCE" || e.type === "USER_LEFT") return;
         if (affectsUsage(e.type)) loadUsage();
+        if (e.type.startsWith("REQUIREMENT_")) setRequirementTick((t) => t + 1);
         dispatch({ kind: "event", e });
         setFeed((f) => mergeFeed(f, [e]));
       },
@@ -239,6 +243,20 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
       </div>
     );
 
+  if (view === "teams")
+    return (
+      <div className="app">
+        <Teams agents={agents} owner={owner} onClose={() => setView("office")} />
+      </div>
+    );
+
+  if (view === "requirements")
+    return (
+      <div className="app">
+        <Requirements tick={requirementTick} onClose={() => setView("office")} />
+      </div>
+    );
+
   return (
     <div className="app">
       <Canvas camera={{ fov: 55, near: 0.05, far: 80 }} dpr={[1, 2]}>
@@ -275,6 +293,8 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
         ))}
         {owner && <button className="send" onClick={() => openBuilder(null)}>+ Agent mới</button>}
         {owner && <button className="send" onClick={() => setView("members")}>Thành viên</button>}
+        <button className="send" onClick={() => setView("teams")}>Nhóm</button>
+        <button className="send" onClick={() => setView("requirements")}>Yêu cầu</button>
         {usage && <Costs usage={usage} workspaceId={me.workspace.id} owner={owner} onSaved={loadUsage} />}
         {owner && <Connections />}
         <div className="muted hint">WASD: đi · chuột: xoay · cuộn: zoom · click agent: giao việc</div>
