@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  connectEvents, consentStartUrl, createConnection, decideApproval, eventsUrl, getAgents, getPeopleStatus, getPersonLink, linkPerson, login,
-  peekConsent, renewConsentLink, sendTask, setFakeStatus, TOKEN_KEY, unlinkPerson, WORKSPACE_KEY,
+  answerRequirement, connectEvents, consentStartUrl, createConnection, createTelegramLinkCode, decideApproval, decidePlan, eventsUrl, getAgents,
+  getPeopleStatus, getPersonLink, linkPerson, login, NO_TELEGRAM_BOT, peekConsent, renewConsentLink, sendTask, setFakeStatus, TOKEN_KEY,
+  unlinkPerson, WORKSPACE_KEY,
 } from "./api";
 
 let store: Map<string, string>;
@@ -271,4 +272,19 @@ test("closed socket after a 403 stops reconnecting and signals membership loss",
   await vi.waitFor(() => expect(lost).toBe(1));
   await vi.advanceTimersByTimeAsync(2000);
   expect(sockets).toHaveLength(1);
+});
+
+test("plan decision and owner answer post the backend field names, and a 409 shows the backend text", async () => {
+  const fetch = reply(200, {});
+  vi.stubGlobal("fetch", fetch);
+  await decidePlan("r1", "COMMENT", "thêm test");
+  expect(fetch.mock.calls[0][0]).toBe("/api/requirements/r1/plan/decision");
+  expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ decision: "COMMENT", text: "thêm test" });
+  vi.stubGlobal("fetch", reply(409, { error: "Yêu cầu không chờ câu trả lời" }));
+  await expect(answerRequirement("r1", "ok")).rejects.toThrow("Yêu cầu không chờ câu trả lời");
+});
+
+test("link code 409 (workspace has no bot) says a Telegram connection is needed first", async () => {
+  vi.stubGlobal("fetch", reply(409, { error: "Workspace chưa có bot Telegram" }));
+  await expect(createTelegramLinkCode()).rejects.toThrow(NO_TELEGRAM_BOT);
 });
