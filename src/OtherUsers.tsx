@@ -3,18 +3,21 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Group } from "three";
 import { interpolate, PRESENCE_MS, type Pose, type PresenceFeed, type PresenceUser } from "./presence";
-import { useAvatar } from "./Scene";
+import { SPEED, useAvatar } from "./Scene";
 
 function OtherUser({ user }: { user: PresenceUser }) {
   const g = useRef<Group>(null!);
   const leg = useRef({ from: { x: user.x, z: user.z, rotY: user.rotY } as Pose, to: user as Pose, at: performance.now() });
-  const avatar = useAvatar(() => "Idle", { avatar: "human", avatarColor: user.avatarColor });
+  const walking = useRef(false);
+  const avatar = useAvatar(() => (walking.current ? "Walk" : "Idle"), { avatar: "human", avatarColor: user.avatarColor }, SPEED);
   useEffect(() => {
     const now = performance.now(), l = leg.current;
     leg.current = { from: interpolate(l.from, l.to, (now - l.at) / PRESENCE_MS), to: user, at: now };
   }, [user]);
   useFrame(() => {
-    const l = leg.current, p = interpolate(l.from, l.to, (performance.now() - l.at) / PRESENCE_MS);
+    const l = leg.current, t = (performance.now() - l.at) / PRESENCE_MS, p = interpolate(l.from, l.to, t);
+    // still on the way to the last pose sent, or the next one is due: no update for a while = stopped
+    walking.current = t < 2 && Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z) > 0.01;
     g.current.position.set(p.x, 0, p.z);
     g.current.rotation.y = p.rotY;
   });

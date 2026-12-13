@@ -47,9 +47,9 @@ function Preload({ id }: { id: string }) {
   return null;
 }
 
-const SPEED = 2.2; // m/s
+export const SPEED = 2.2; // m/s
 const RADIUS = 0.25;
-const WALK_SPEED = 1.2;
+const WALK_SPEED = 1.2; // also the speed the kit's Walk clip is built for (blender/build_office.py)
 const BUBBLE_MS = 6000;
 type Pt = [number, number];
 const UP = new Vector3(0, 1, 0);
@@ -158,7 +158,8 @@ export function Office({ layout, room, tv = null }: { layout: Layout; room: Box;
 }
 
 /** A skinned clone of CH_Agent or CH_Robot playing one clip at a time (plain clone() breaks the bones). */
-export function useAvatar(clipFor: () => string, look: { avatar: "human" | "robot"; avatarColor?: string } = { avatar: "human" }) {
+export function useAvatar(clipFor: () => string, look: { avatar: "human" | "robot"; avatarColor?: string } = { avatar: "human" },
+  speed = WALK_SPEED) {
   const { scene, animations } = useKitGLTF(avatarId(look));
   const { avatarColor } = look;
   const avatar = useMemo(() => {
@@ -173,7 +174,8 @@ export function useAvatar(clipFor: () => string, look: { avatar: "human" | "robo
     // a new clone (hot reload, robot toggle) needs its clip started again, or it stands in a T-pose
     if ((clip === was.clip && was.root === avatar) || !actions[clip]) return;
     if (was.root === avatar) actions[was.clip]?.fadeOut(0.3);
-    actions[clip]!.reset().fadeIn(0.3).play();
+    // Walk is played faster for faster walkers, so the planted foot keeps up with the floor
+    actions[clip]!.reset().setEffectiveTimeScale(clip === "Walk" ? speed / WALK_SPEED : 1).fadeIn(0.3).play();
     playing.current = { clip, root: avatar };
   });
   return avatar;
@@ -212,7 +214,7 @@ export function Player({ boxes, grid, spawn, positions, walkRef, onMove }: {
     };
     return () => { walkRef.current = null; };
   }, [walkRef, grid]);
-  const avatar = useAvatar(() => "Idle"); // shortcut: no walk clip in the kit yet, so the player glides
+  const avatar = useAvatar(() => (moving.current ? "Walk" : "Idle"), undefined, SPEED);
   const fwd = useMemo(() => new Vector3(), []), right = useMemo(() => new Vector3(), []), v = useMemo(() => new Vector3(), []);
 
   useEffect(() => {
