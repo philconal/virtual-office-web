@@ -16,7 +16,7 @@ export function timelineText(e: OfficeEvent, name: string): string | null {
     case "APPROVAL_REQUESTED": return line("⏸", `chờ duyệt ${p.tool}`);
     case "APPROVAL_DECIDED": return String(p.decision).startsWith("approve") ? line("✔", "đã duyệt") : line("✖", "đã từ chối");
     case "AGENT_CREATED": return line("✨", "agent mới");
-    // name ở hai dòng dưới là leader của nhóm (backend gắn slug leader vào sự kiện yêu cầu)
+    // name ở các dòng dưới là leader của nhóm (backend gắn slug leader vào sự kiện yêu cầu và sự kiện mở/đóng cuộc họp)
     case "REQUIREMENT_CREATED": return line("📋", `yêu cầu mới: ${clip(p.title)}`);
     case "REQUIREMENT_STEP_CHANGED": return requirementLine(p, line);
     case "PLAN_SUBMITTED": return line("📝", `gửi plan chờ duyệt${Number(p.attempt) > 1 ? ` (lần ${p.attempt})` : ""}: ${clip(p.summary)}`);
@@ -30,6 +30,8 @@ export function timelineText(e: OfficeEvent, name: string): string | null {
       const [icon, what] = PART_FINISHED[p.status] ?? ["🏁", `phần việc kết thúc (${p.status})`];
       return line(icon, `${what}: ${clip(p.title)}`);
     }
+    case "MEETING_STARTED": return line("🗣", `bắt đầu họp: ${clip(p.agenda)}`);
+    case "MEETING_ENDED": return p.status === "cancelled" ? line("⛔", "cuộc họp đã huỷ") : line("🗣", "kết thúc họp");
     default: return null;
   }
 }

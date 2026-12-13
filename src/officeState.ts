@@ -103,3 +103,53 @@ export function seatFor(agent: Agent, status: Status, seats: Seat[], taken: Set<
   const free = (zone: string) => seats.find((s) => s.zone === zone && !taken.has(s.id));
   return free("lounge") ?? free("meeting_room");
 }
+
+// Cuộc họp chưa kết thúc (running hoặc closing): chỉ giữ vài lời cuối, đủ cho ghế, TV và bong bóng lời nói.
+export type MeetingTurn = { seq: number; speaker: string | null; speakerName: string; text: string };
+export type LiveMeeting = { id: string; requirementId: string; participants: string[]; agenda: string; turns: MeetingTurn[] };
+export type Meetings = Record<string, LiveMeeting>;
+export const MEETING_TURNS_KEPT = 3;
+
+const keep = (turns: MeetingTurn[]) =>
+  [...turns].sort((a, b) => a.seq - b.seq).slice(-MEETING_TURNS_KEPT)
+    .map(({ seq, speaker, speakerName, text }) => ({ seq, speaker: speaker ?? null, speakerName: speakerName ?? speaker ?? "", text: text ?? "" }));
+
+/** Ảnh chụp từ REST lúc (kết nối lại) WebSocket: thay toàn bộ, vì lúc mất kết nối có thể đã lỡ MEETING_ENDED. */
+export const liveMeetings = (list: LiveMeeting[]): Meetings =>
+  Object.fromEntries(list.map((m) => [m.id, { id: m.id, requirementId: m.requirementId, participants: m.participants, agenda: m.agenda, turns: keep(m.turns) }]));
+
+export function reduceMeetings(meetings: Meetings, e: OfficeEvent): Meetings {
+  const p = e.payload, m = meetings[p?.meetingId];
+  if (e.type === "MEETING_STARTED")
+    return { ...meetings, [p.meetingId]: { id: p.meetingId, requirementId: p.requirementId, participants: p.participants ?? [], agenda: p.agenda ?? "", turns: [] } };
+  if (e.type === "MEETING_TURN" && m && !m.turns.some((t) => t.seq === p.seq))
+    return { ...meetings, [m.id]: { ...m, turns: keep([...m.turns, p as MeetingTurn]) } };
+  if (e.type === "MEETING_ENDED" && m) {
+    const { [m.id]: _, ...rest } = meetings;
+    return rest;
+  }
+  return meetings;
+}
+
+/**
+ * Ghế của mọi agent. Người đang họp ngồi ghế meeting_room trước cả bàn làm việc, theo thứ tự cuộc họp bắt đầu rồi thứ tự
+ * participants (leader đầu); hết ghế họp thì người còn lại về chỗ thường như khi không họp.
+ */
+export function assignSeats(agents: Agent[], seats: Seat[], meetings: Meetings = {}): Record<string, Seat | undefined> {
+  const out: Record<string, Seat | undefined> = {};
+  const taken = new Set<string>();
+  const known = new Set(agents.map((a) => a.id));
+  const room = seats.filter((s) => s.zone === "meeting_room");
+  for (const m of Object.values(meetings))
+    for (const id of m.participants) {
+      const seat = known.has(id) && !(id in out) ? room.find((s) => !taken.has(s.id)) : undefined;
+      if (seat) { taken.add(seat.id); out[id] = seat; }
+    }
+  for (const a of [...agents].sort((x, y) => x.id.localeCompare(y.id))) {
+    if (a.id in out) continue;
+    const seat = seatFor(a, a.status, seats, taken);
+    if (seat) taken.add(seat.id);
+    out[a.id] = seat;
+  }
+  return out;
+}

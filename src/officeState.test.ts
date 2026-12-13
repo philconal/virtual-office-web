@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { initState, reduce, seatFor, standFor, withApprovals, type Agent, type OfficeEvent } from "./officeState";
+import {
+  assignSeats, initState, liveMeetings, reduce, reduceMeetings, seatFor, standFor, withApprovals, type Agent, type Meetings, type OfficeEvent,
+} from "./officeState";
 
 const agents: Agent[] = [
   { id: "assistant", name: "Conal Assistant", role: "lead", avatar: "robot", status: "idle", deskSeat: "workspace-1", avatarColor: "#8fa8c8" },
@@ -152,5 +154,72 @@ describe("seatFor", () => {
       expect(z).toBeGreaterThanOrEqual(-2.5);
       expect(Math.hypot(x - 3.2, z - 0.35)).toBeGreaterThan(1);
     }
+  });
+});
+
+describe("meetings", () => {
+  const seat = (id: string, zone: string) => ({ id, zone, position: [0, 0, 0], rotationY: 0 });
+  const room = Array.from({ length: 8 }, (_, i) => seat(`meeting_room-${i + 1}`, "meeting_room"));
+  const desks = Array.from({ length: 10 }, (_, i) => seat(`workspace-${i + 1}`, "workspace"));
+  const seats = [seat("lounge-1", "lounge"), ...desks, ...room];
+  const crew: Agent[] = Array.from({ length: 10 }, (_, i) => ({
+    id: `a${i}`, name: `A${i}`, role: "", avatar: "human", status: "working", deskSeat: `workspace-${i + 1}`, avatarColor: "#8fa8c8",
+  }));
+  const started = (meetingId: string, participants: string[]) =>
+    ev("MEETING_STARTED", participants[0], { meetingId, requirementId: `r-${meetingId}`, participants, agenda: "Kế hoạch", roundsDefault: 2 }, null);
+  const ended = (meetingId: string, status = "ended") =>
+    ev("MEETING_ENDED", "a0", { meetingId, requirementId: `r-${meetingId}`, status, summary: null }, null);
+  const ids = (m: Meetings) => Object.fromEntries(Object.entries(assignSeats(crew, seats, m)).map(([k, s]) => [k, s?.id]));
+
+  it("8 participants sit in meeting_room seats in participant order (leader first), over their desks", () => {
+    const order = ["a7", "a1", "a2", "a3", "a4", "a5", "a6", "a0"];
+    const s = ids(reduceMeetings({}, started("m1", order)));
+    expect(order.map((id) => s[id])).toEqual(room.map((r) => r.id));
+    expect([s.a8, s.a9]).toEqual(["workspace-9", "workspace-10"]);
+  });
+
+  it("two meetings fill seats in start order; when seats run out the rest keep their desk", () => {
+    let m = reduceMeetings({}, started("m1", ["a0", "a1", "a2", "a3", "a4", "a5"]));
+    m = reduceMeetings(m, started("m2", ["a6", "a7", "a8", "a9"]));
+    const s = ids(m);
+    expect(["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"].map((id) => s[id])).toEqual(room.map((r) => r.id));
+    expect([s.a8, s.a9]).toEqual(["workspace-9", "workspace-10"]);
+  });
+
+  it("MEETING_ENDED (ended or cancelled) releases the seats back to normal seating", () => {
+    let m = reduceMeetings({}, started("m1", ["a0", "a1"]));
+    m = reduceMeetings(m, started("m2", ["a2", "a3"]));
+    m = reduceMeetings(m, ended("m1"));
+    expect(Object.keys(m)).toEqual(["m2"]);
+    expect([ids(m).a0, ids(m).a2]).toEqual(["workspace-1", "meeting_room-1"]);
+    m = reduceMeetings(m, ended("m2", "cancelled"));
+    expect(m).toEqual({});
+    expect(ids(m)).toEqual(ids({}));
+  });
+
+  it("idle agents do not take meeting seats held by participants; unknown slugs take no seat", () => {
+    const idle = crew.map((a) => ({ ...a, status: "idle" as const }));
+    const m = reduceMeetings({}, started("m1", ["ghost", "a5", "a6"]));
+    const s = assignSeats(idle, seats, m);
+    expect([s.a5?.id, s.a6?.id]).toEqual(["meeting_room-1", "meeting_room-2"]);
+    expect(s.a0?.id).toBe("lounge-1");
+    expect(s.a1?.id).toBe("meeting_room-3");
+    expect("ghost" in s).toBe(false);
+  });
+
+  it("keeps the last 3 turns in seq order, ignores repeats and turns of unknown meetings", () => {
+    let m = reduceMeetings({}, started("m1", ["a0", "a1"]));
+    const turn = (seq: number, speaker: string | null, meetingId = "m1") =>
+      ev("MEETING_TURN", speaker, { meetingId, round: 1, seq, speaker, userId: speaker ? null : "u1", speakerName: speaker ?? "Phil", text: `t${seq}` }, null);
+    for (const e of [turn(1, "a0"), turn(3, "a0"), turn(2, null), turn(3, "a0"), turn(4, "a1"), turn(1, "a0", "other")]) m = reduceMeetings(m, e);
+    expect(m.m1.turns.map((t) => [t.seq, t.speaker, t.text])).toEqual([[2, null, "t2"], [3, "a0", "t3"], [4, "a1", "t4"]]);
+    expect(Object.keys(m)).toEqual(["m1"]);
+    expect(reduceMeetings(m, ev("AGENT_MESSAGE", "a0", { text: "x" }))).toBe(m);
+  });
+
+  it("liveMeetings seeds from the REST meetings, trimming the transcript", () => {
+    const turns = [1, 2, 3, 4].map((seq) => ({ seq, speaker: "a0", speakerName: "A0", text: `t${seq}`, round: 1 }));
+    const m = liveMeetings([{ id: "m1", requirementId: "r1", participants: ["a0"], agenda: "x", turns }]);
+    expect(m.m1.turns.map((t) => t.seq)).toEqual([2, 3, 4]);
   });
 });
