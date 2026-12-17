@@ -201,9 +201,12 @@ function OfficeScene({ token, me }: { token: string; me: Me }) {
   const onMove = useMemo(() => (p: Pose) => { rotY.current = p.rotY; sendPose(p); }, [sendPose]);
   const [online, setOnline] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements" | "workflows">("office");
+  // Mở bằng link #/requirements/<id> thì vào thẳng trang yêu cầu ngay lần render đầu: dựng văn phòng 3D rồi gỡ ngay
+  // làm React báo "synchronously unmount a root" / removeChild (VIRT-84).
+  const [view, setView] = useState<"office" | "builder" | "members" | "teams" | "requirements" | "workflows">(
+    () => (requirementLink(location.hash) ? "requirements" : "office"));
   const [requirementTick, setRequirementTick] = useState(0);
-  const [linkedRequirement, setLinkedRequirement] = useState<string | null>(null);
+  const [linkedRequirement, setLinkedRequirement] = useState<string | null>(() => requirementLink(location.hash));
   // Link "Xem đầy đủ" trong tin plan Telegram (#/requirements/<id>): mở thẳng yêu cầu đó, rồi xoá hash để đóng/mở lại trang không nhảy về nó.
   useEffect(() => {
     const open = () => {
